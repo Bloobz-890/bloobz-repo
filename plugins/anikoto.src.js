@@ -1,15 +1,22 @@
 /* Anikoto plugin for BlooBZ. Uses the BlooBZ API (anikoto.cz scraper) for search, episodes and direct M3U8 streams, Sub and Dub together. */
 /*HLS-START*//*HLS-END*/
+/* AniList and MAL IDs seen in the home lists, keyed by show title. They only let the page match a show exactly; the page checks them against the title before using them. */
+const ALIDS = {};
+
 BZ.register({
   id: 'anikoto',
   name: 'Anikoto',
-  version: 2,
+  version: 3,
   base: 'https://anikoto.cz',
   test: 'one piece',
 
   async home() {
     const j = await BZ.api('/home');
-    const mk = l => (l || []).slice(0, 18).map(a => ({ id: 'q:' + (a.title || a.romaji || ''), title: a.title || a.romaji || '', poster: a.poster || a.poster_small || '', badge: a.episodes ? a.episodes + ' eps' : '' })).filter(x => x.title);
+    const mk = l => (l || []).slice(0, 18).map(a => {
+      const t = a.title || a.romaji || '', al = String(a.id || '');
+      if (t && /^\d+$/.test(al)) { ALIDS[t] = { anilist: Number(al), mal: Number(a.idMal || a.mal_id || a.malId || 0) || 0 }; }
+      return { id: 'q:' + t, title: t, poster: a.poster || a.poster_small || '', badge: a.episodes ? a.episodes + ' eps' : '' };
+    }).filter(x => x.title);
     return { rows: [
       { title: 'Trending', items: mk(j.trending) },
       { title: 'Recent episodes', items: mk(j.recent) },
@@ -24,9 +31,9 @@ BZ.register({
   },
 
   async details(id) {
-    let real = id, title = '';
+    let real = id, title = '', key = '';
     if (id.indexOf('q:') === 0) {
-      title = id.slice(2);
+      title = id.slice(2); key = title;
       const r = await this.search(title);
       if (!r.length) { throw new Error('Not found on Anikoto: ' + title); }
       real = r[0].id; title = r[0].title;
@@ -39,6 +46,7 @@ BZ.register({
       poster: '',
       description: '',
       genres: [],
+      ids: ALIDS[key] || undefined,
       episodes: list.episodes.map(e => ({ id: real + '|' + e.episode, number: e.episode, title: 'Episode ' + e.episode }))
     };
   },
