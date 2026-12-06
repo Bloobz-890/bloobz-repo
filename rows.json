@@ -1,0 +1,85 @@
+{
+ "rows": [
+  {
+   "id": "toprated",
+   "title": "Top Rated",
+   "shows": [
+    "Fullmetal Alchemist: Brotherhood",
+    "Steins;Gate",
+    "Frieren: Beyond Journey's End",
+    "Hunter x Hunter",
+    "Gintama",
+    "Attack on Titan",
+    "Death Note",
+    "Clannad After Story",
+    "Violet Evergarden",
+    "Vinland Saga",
+    "Monster",
+    "Code Geass",
+    "Cowboy Bebop",
+    "Mob Psycho 100",
+    "Your Lie in April"
+   ]
+  },
+  {
+   "id": "movies",
+   "title": "Movies",
+   "shows": [
+    "Your Name",
+    "A Silent Voice",
+    "Weathering With You",
+    "Spirited Away",
+    "Perfect Blue",
+    "Akira",
+    "Princess Mononoke",
+    "Grave of the Fireflies",
+    "Demon Slayer: Mugen Train",
+    "Jujutsu Kaisen 0",
+    "Suzume",
+    "The Boy and the Heron",
+    "Howl's Moving Castle",
+    "Ghost in the Shell",
+    "5 Centimeters per Second"
+   ]
+  },
+  {
+   "id": "hiddengems",
+   "title": "Hidden gems",
+   "shows": [
+    "Mushishi",
+    "Barakamon",
+    "Odd Taxi",
+    "Ping Pong the Animation",
+    "Natsume's Book of Friends",
+    "Aria the Animation",
+    "Kaiba",
+    "Tatami Galaxy",
+    "March Comes in Like a Lion",
+    "Space Brothers",
+    "Planetes",
+    "Haibane Renmei",
+    "Ergo Proxy",
+    "Great Pretender",
+    "Hyouka"
+   ]
+  },
+  {
+   "id": "classics",
+   "title": "Classics",
+   "shows": [
+    "Naruto",
+    "Bleach",
+    "One Piece",
+    "Dragon Ball Z",
+    "Cowboy Bebop",
+    "Neon Genesis Evangelion",
+    "Slam Dunk",
+    "Fullmetal Alchemist",
+    "Death Note",
+    "Yu Yu Hakusho",
+    "Samurai Champloo",
+    "Trigun"
+   ]
+  }
+ ]
+}
