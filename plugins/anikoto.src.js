@@ -18,9 +18,25 @@ BZ.register({
     ] };
   },
 
+  /* Posters: read straight from the Anikoto search page on the phone (no server needed). Same page and selectors the API reads. */
+  async pics(q) {
+    const out = {};
+    try {
+      const r = await BZ.get('https://anikoto.cz/filter?keyword=' + encodeURIComponent(q), { referer: 'https://anikoto.cz/' });
+      const doc = BZ.html(r && r.body);
+      doc.querySelectorAll('#list-items .item').forEach(el => {
+        const t = ((el.querySelector('.name, .d-title') || {}).textContent || '').replace(/\s+/g, ' ').trim().toLowerCase();
+        const im = el.querySelector('img');
+        let u = im ? (im.getAttribute('data-src') || im.getAttribute('data-original') || im.getAttribute('data-lazy-src') || im.getAttribute('src') || '') : '';
+        if (u && !/^data:/.test(u)) { u = BZ.abs(u, 'https://anikoto.cz/'); if (/^https:/.test(u) && t) { out[t] = u; } }
+      });
+    } catch (e) { BZ.log('poster lookup failed: ' + (e && e.message)); }
+    return out;
+  },
+
   async search(q) {
-    const j = await BZ.api('/search?q=' + encodeURIComponent(q) + '&type=sub&provider=anikoto2');
-    return (j.results || []).map(r => ({ id: r.id, title: r.name, poster: r.poster || r.image || r.thumbnail || '', badge: r.episodes ? Math.round(r.episodes) + ' eps' : '' }));
+    const [j, pm] = await Promise.all([BZ.api('/search?q=' + encodeURIComponent(q) + '&type=sub&provider=anikoto2'), this.pics(q)]);
+    return (j.results || []).map(r => ({ id: r.id, title: r.name, poster: r.poster || r.image || r.thumbnail || pm[String(r.name || '').replace(/\s+/g, ' ').trim().toLowerCase()] || '', badge: r.episodes ? Math.round(r.episodes) + ' eps' : '' }));
   },
 
   async details(id) {
