@@ -66,23 +66,23 @@ BZ.register({
 
   async search(q) {
     const j = await BZ.api('/search?q=' + encodeURIComponent(q) + '&type=sub&provider=anikoto2');
-    return (j.results || []).map(r => ({ id: r.id, title: r.name, poster: r.poster || r.image || r.thumbnail || '', badge: r.episodes ? Math.round(r.episodes) + ' eps' : '' }));
+    return (j.results || []).map(r => ({ id: r.id, title: r.name, poster: '', badge: r.episodes ? Math.round(r.episodes) + ' eps' : '' }));
   },
 
   async details(id) {
-    let real = id, title = '', pic = '';
+    let real = id, title = '';
     if (id.indexOf('q:') === 0) {
       title = id.slice(2);
       const r = await this.search(title);
       if (!r.length) { throw new Error('Not found on Anikoto: ' + title); }
-      real = r[0].id; title = r[0].title; pic = r[0].poster || '';
+      real = r[0].id; title = r[0].title;
     }
     const get = t => BZ.api('/episodes?id=' + encodeURIComponent(real) + '&type=' + t).catch(() => null);
     const [sub, dub] = await Promise.all([get('sub'), get('dub')]);
     const list = (sub && sub.episodes && sub.episodes.length ? sub : dub) || { episodes: [] };
     return {
       title: title || 'Anime',
-      poster: pic,
+      poster: '',
       description: '',
       genres: [],
       episodes: list.episodes.map(e => ({ id: real + '|' + e.episode, number: e.episode, title: 'Episode ' + e.episode }))
