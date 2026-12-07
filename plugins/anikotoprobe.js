@@ -4,7 +4,7 @@ let REPORT = [];
 BZ.register({
   id: 'anikotoprobe',
   name: 'Anikoto Probe',
-  version: 2,
+  version: 3,
   base: 'https://anikoto.cz',
   test: 'one piece',
 
@@ -13,7 +13,7 @@ BZ.register({
   async search(q) {
     const B = 'https://anikoto.cz';
     const REP = []; REPORT = REP;
-    const L = (t, m) => { const line = '[' + t + '] ' + String(m).replace(/\s+/g, ' ').slice(0, 1700); REP.push(line); BZ.log(line); };
+    const L = (t, m) => { const line = '[' + t + '] ' + String(m).replace(/\s+/g, ' ').replace(/</g, '‹').slice(0, 1700); REP.push(line); BZ.log(line); };
     const sel = (d, s) => { try { return [].slice.call(d.querySelectorAll(s)); } catch (e) { return []; } };
     const tx = e => ((e && e.textContent) || '').replace(/\s+/g, ' ').trim();
     const meta = (d, k) => { const e = d.querySelector('meta[property="' + k + '"],meta[name="' + k + '"]'); return e ? e.getAttribute('content') : ''; };
@@ -39,16 +39,17 @@ BZ.register({
         L('2 images', sel(d, 'img').slice(0, 6).map(e => ['data-src', 'src', 'alt'].map(k => k + '=' + (e.getAttribute(k) || '')).join(' ')).join(' | '));
         const dc = sel(d, '.synopsis,.description,.desc,.content,.info,[itemprop=description],.film-description,.shorting,.more');
         L('2 description candidates', dc.slice(0, 5).map(e => e.tagName + '.' + (e.className || '') + '="' + tx(e).slice(0, 220) + '"').join(' | ') || 'none');
+        { const wm = d.querySelector('#watch-main'); const st = d.querySelector('#watch-main ~ *,.info,.binfo'); L('2 watch-main html', wm ? wm.outerHTML.slice(0, 1500) : 'none'); const h = sel(d, '[class*=title],[class*=name],h1,h2').slice(0, 6); L('2 title-like elements', h.map(e => e.tagName + '.' + (e.className || '') + '="' + tx(e).slice(0, 60) + '"').join(' | ')); const sy = d.querySelector('.synopsis'); L('2 synopsis parent', sy && sy.parentElement ? sy.parentElement.outerHTML.slice(0, 1200) : 'none'); }
         L('2 info blocks', sel(d, '#watch-main,.binfo,.info,.meta,.bmeta').slice(0, 3).map(e => e.outerHTML.slice(0, 600)).join(' ||| '));
       } catch (e) { L('2 show page FAILED', e && e.message); }
     }
     if (showId) {
       try {
-        const r = await BZ.get(B + '/ajax/episode/list/' + showId + '?style=grid&vrf=', { referer: canon || (B + '/watch/' + slug) });
+        const r = await BZ.get(B + '/ajax/episode/list/' + showId + '?style=grid&vrf=', { referer: canon || (B + '/watch/' + slug), headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json, text/javascript, */*; q=0.01', 'Accept-Language': 'en-US,en;q=0.9' } });
         let html = ''; try { const j = JSON.parse(r.body); html = typeof j.result === 'string' ? j.result : (j.result && j.result.html) || ''; } catch (e) {}
         const d = BZ.html(html), eps = sel(d, 'a[data-num][data-ids]');
         L('3 episode list', 'status ' + r.status + ', length ' + (r.body || '').length + ', episodes found ' + eps.length + ', start of reply: ' + (r.body || '').slice(0, 250));
-        if (eps[0]) { L('3 first episode html', eps[0].outerHTML); }
+        if (eps[0]) { L('3 first episode html', eps[0].outerHTML); try { const tk = eps[0].getAttribute('data-ids'); const r4 = await BZ.get(B + '/ajax/server/list?servers=' + encodeURIComponent(tk), { referer: B + '/watch/' + slug + '/' + (eps[0].getAttribute('data-slug') || ''), headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json, text/javascript, */*; q=0.01' } }); L('4 server list', 'status ' + r4.status + ' ' + (r4.body || '').slice(0, 900)); } catch (e) { L('4 server list FAILED', e && e.message); } }
       } catch (e) { L('3 episode list FAILED', e && e.message); }
     }
     L('done', 'Probe finished. Copy all the log lines above and send them back.');
