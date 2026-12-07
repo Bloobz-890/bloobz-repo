@@ -45,7 +45,7 @@
       "name": "Anikoto",
       "description": "Anikoto.cz, SUB and DUB, M3U8",
       "lang": "en",
-      "version": 7,
+      "version": 8,
       "status": "beta",
       "url": "plugins/anikoto.js",
       "category": [
