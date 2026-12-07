@@ -263,6 +263,36 @@ const HLSQ = (() => {
     return out.sort((a, b) => parseFloat(a.num) - parseFloat(b.num));
   }
 
+
+  /* Home: read the site's own front page on the phone. Items are the same cards as in search; they are grouped by the heading of the block they sit in. */
+  function parseHome(html) {
+    const d = BZ.html(html), rows = [], byKey = [];
+    const items = qa(d, '.item').filter(it => q1(it, 'a[href*="/watch/"]'));
+    items.forEach(it => {
+      let host = it.parentElement, title = '', hops = 0, box = null;
+      while (host && host !== d.body && hops < 6 && !title) {
+        const h = q1(host, ':scope > .head .title, :scope > .head h2, :scope > .head h3, :scope > h2, :scope > h3, :scope > .title, :scope > .head > *') || q1(host.parentElement || host, ':scope > .head .title, :scope > .head h2, :scope > .head h3');
+        const t = tx(h); if (t && t.length < 40) { title = t; box = host; }
+        host = host.parentElement; hops++;
+      }
+      const key = box || it.parentElement;
+      let row = byKey.filter(r => r.key === key)[0];
+      if (!row) { row = { key, title: title || 'Latest', els: [] }; byKey.push(row); rows.push(row); }
+      row.els.push(it);
+    });
+    return rows.map(r => ({ title: r.title.replace(/\s*view all\s*$/i, '').trim() || 'Latest', items: parseList('<div id="list-items">' + r.els.map(e => e.outerHTML).join('') + '</div>') })).filter(r => r.items.length);
+  }
+
+  async function phoneHome() {
+    const r = await BZ.get(B + '/home', { referer: B + '/' });
+    let rows = r.status === 200 ? parseHome(r.body) : [];
+    if (!rows.length) { const r2 = await BZ.get(B + '/', { referer: B + '/' }); rows = r2.status === 200 ? parseHome(r2.body) : []; }
+    if (!rows.length) { const r3 = await BZ.get(B + '/filter', { referer: B + '/' }); const it = r3.status === 200 ? parseList(r3.body) : []; if (it.length) { rows = [{ title: 'Latest', items: it }]; } }
+    if (!rows.length) { throw new Error('home page not understood'); }
+    const seen = {};
+    return { rows: rows.map(x => ({ title: x.title, items: x.items.filter(i => { const k = x.title + i.id; return !seen[k] && (seen[k] = 1); }).slice(0, 18) })).filter(x => x.items.length).slice(0, 8) };
+  }
+
   async function phoneSearch(q) {
     const r = await BZ.get(B + '/filter?keyword=' + encodeURIComponent(q), { referer: B + '/' });
     if (r.status !== 200) { throw new Error('Anikoto ' + r.status); }
@@ -295,11 +325,12 @@ const HLSQ = (() => {
   BZ.register({
     id: 'anikoto',
     name: 'Anikoto',
-    version: 8,
+    version: 9,
     base: B,
     test: 'one piece',
 
     async home() {
+      try { return await phoneHome(); } catch (e) { BZ.log('Anikoto phone home failed: ' + (e && e.message)); }
       const j = await BZ.api('/home');
       const mk = l => (l || []).slice(0, 18).map(a => ({ id: 'q:' + (a.title || a.romaji || ''), title: a.title || a.romaji || '', poster: a.poster || a.poster_small || '', badge: a.episodes ? a.episodes + ' eps' : '' })).filter(x => x.title);
       return { rows: [
@@ -349,5 +380,5 @@ const HLSQ = (() => {
       return await HLSQ.all(list);
     }
   });
-  window.__anikotoTest = { parseList, parseShow, parseEpisodes, AES, SHA, hmac, decryptSource, signUrl, playerParams, parseServers, b64u };
+  window.__anikotoTest = { parseList, parseShow, parseEpisodes, parseHome, AES, SHA, hmac, decryptSource, signUrl, playerParams, parseServers, b64u };
 })();
