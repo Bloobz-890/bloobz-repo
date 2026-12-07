@@ -1,9 +1,10 @@
 /* Anikoto Probe: a test plugin. It fetches the Anikoto pages on your phone and writes what it finds to the plugin log
    (Settings > Repositories > Anikoto Probe > log). It plays nothing. Search for any title to run it. */
+let REPORT = [];
 BZ.register({
   id: 'anikotoprobe',
   name: 'Anikoto Probe',
-  version: 1,
+  version: 2,
   base: 'https://anikoto.cz',
   test: 'one piece',
 
@@ -11,7 +12,8 @@ BZ.register({
 
   async search(q) {
     const B = 'https://anikoto.cz';
-    const L = (t, m) => BZ.log('[' + t + '] ' + String(m).replace(/\s+/g, ' ').slice(0, 1700));
+    const REP = []; REPORT = REP;
+    const L = (t, m) => { const line = '[' + t + '] ' + String(m).replace(/\s+/g, ' ').slice(0, 1700); REP.push(line); BZ.log(line); };
     const sel = (d, s) => { try { return [].slice.call(d.querySelectorAll(s)); } catch (e) { return []; } };
     const tx = e => ((e && e.textContent) || '').replace(/\s+/g, ' ').trim();
     const meta = (d, k) => { const e = d.querySelector('meta[property="' + k + '"],meta[name="' + k + '"]'); return e ? e.getAttribute('content') : ''; };
@@ -50,9 +52,9 @@ BZ.register({
       } catch (e) { L('3 episode list FAILED', e && e.message); }
     }
     L('done', 'Probe finished. Copy all the log lines above and send them back.');
-    return [{ id: 'probe', title: 'Probe finished: open the plugin log', poster: '', badge: '' }];
+    return [{ id: 'probe', title: 'Probe finished: tap to read the report', poster: '', badge: '' }];
   },
 
-  async details(id) { return { title: 'Anikoto Probe', poster: '', description: 'Open the plugin log in Settings.', genres: [], episodes: [] }; },
+  async details(id) { return { title: 'Anikoto Probe report', poster: '', description: REPORT.length ? REPORT.join('\n\n') : 'Search for a title first, then open this card.', genres: [], episodes: [] }; },
   async streams() { return []; }
 });
