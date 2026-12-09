@@ -1,0 +1,155 @@
+/* AniChan plugin for BlooBZ (anichan.to).
+   v1: Home, search, details and episode lists follow the site's page layout.
+   Streams: the finder looks for direct video links, subtitle files and embedded players on the watch page,
+   and writes what it saw to the plugin log (Settings > About > Plugin test log) so it can be tuned from a real run. */
+BZ.register({
+  id: 'anichan',
+  name: 'AniChan',
+  version: 1,
+  base: 'https://anichan.to',
+
+  async page(path) {
+    const r = await BZ.get(this.abs(path), { referer: this.base + '/' });
+    const body = String(r.body || '');
+    BZ.log('GET ' + path + ' -> ' + r.status + ', ' + body.length + ' chars');
+    if (r.status < 200 || r.status >= 300) { throw new Error('Site answered ' + r.status + (r.status === 403 || r.status === 503 || r.status === 429 ? ' (blocked by protection page)' : '')); }
+    return body;
+  },
+
+  abs(u) { return BZ.abs(u, this.base + '/'); },
+
+  // '/anime/207329/some-slug' -> '207329/some-slug' (two parts = a show, three parts = an episode)
+  parts(href) {
+    const m = String(href || '').replace(/^https?:\/\/[^/]+/i, '').match(/^\/anime\/(\d+)\/([^/?#]+)(?:\/([^/?#]+))?/);
+    return m ? { show: m[1] + '/' + m[2], ep: m[3] || '' } : null;
+  },
+
+  img(a) {
+    const i = a.querySelector('img');
+    if (!i) { return ''; }
+    let s = i.getAttribute('data-src') || i.getAttribute('data-lazy-src') || i.getAttribute('src') || '';
+    if (!s || /^data:/.test(s)) {
+      const ss = i.getAttribute('srcset') || i.getAttribute('data-srcset') || '';
+      s = ss.split(',')[0].trim().split(' ')[0] || '';
+    }
+    return s ? this.abs(s) : '';
+  },
+
+  card(a) {
+    const p = this.parts(a.getAttribute('href'));
+    if (!p || p.ep) { return null; }
+    const i = a.querySelector('img');
+    let title = (a.getAttribute('title') || (i && i.getAttribute('alt')) || '').trim();
+    if (!title) {
+      const t = a.querySelector('h1,h2,h3,h4,[class*="title"]');
+      title = ((t && t.textContent) || '').trim();
+    }
+    if (!title) { return null; }
+    const txt = (a.textContent || '').replace(/\s+/g, ' ');
+    const sub = (txt.match(/SUB\s*(\d+)/i) || [])[1];
+    const dub = (txt.match(/DUB\s*(\d+)/i) || [])[1];
+    const badge = [sub ? 'SUB ' + sub : '', dub ? 'DUB ' + dub : ''].filter(Boolean).join(' ');
+    return { id: p.show, title, poster: this.img(a), badge };
+  },
+
+  cards(root, seen) {
+    const out = [];
+    root.querySelectorAll('a[href*="/anime/"]').forEach(a => {
+      const c = this.card(a);
+      if (c && !seen[c.id]) { seen[c.id] = 1; out.push(c); }
+    });
+    return out;
+  },
+
+  async home() {
+    const doc = BZ.html(await this.page('/'));
+    const rows = [];
+    let cur = { title: 'Featured', items: [] };
+    const seen = {};
+    doc.querySelectorAll('h1,h2,h3,a[href*="/anime/"]').forEach(el => {
+      if (/^H[1-3]$/.test(el.tagName)) {
+        const t = (el.textContent || '').replace(/\s+/g, ' ').trim();
+        if (t && t.length < 40 && !el.closest('a')) {
+          if (cur.items.length) { rows.push(cur); }
+          cur = { title: t, items: [] };
+        }
+        return;
+      }
+      const c = this.card(el);
+      if (c && !seen[c.id]) { seen[c.id] = 1; cur.items.push(c); }
+    });
+    if (cur.items.length) { rows.push(cur); }
+    const good = rows.filter(r => r.items.length >= 3);
+    BZ.log('home rows: ' + good.map(r => r.title + ' (' + r.items.length + ')').join(', '));
+    return { rows: good.length ? good : rows };
+  },
+
+  async search(q, page) {
+    const pg = page && page > 1 ? '&page=' + page : '';
+    const keys = [this.pref('sk'), 'q', 'keyword', 'query', 's'].filter((k, i, a) => k && a.indexOf(k) === i);
+    for (const k of keys) {
+      try {
+        const doc = BZ.html(await this.page('/search?' + k + '=' + encodeURIComponent(q) + pg));
+        const list = this.cards(doc, {});
+        if (list.length) { this.setPref('sk', k); BZ.log('search param: ' + k + ' (' + list.length + ' results)'); return list; }
+      } catch (e) { BZ.log('search ' + k + ': ' + e.message); }
+    }
+    return [];
+  },
+
+  pref(k) { try { return BZ.pref('anichan', k, ''); } catch (e) { return ''; } },
+  setPref(k, v) { try { BZ.setPref('anichan', k, v); } catch (e) { /* older app */ } },
+
+  async details(id) {
+    const doc = BZ.html(await this.page('/anime/' + id));
+    const meta = n => { const m = doc.querySelector('meta[property="' + n + '"],meta[name="' + n + '"]'); return m ? (m.getAttribute('content') || '').trim() : ''; };
+    const h1 = doc.querySelector('h1');
+    const title = ((h1 && h1.textContent) || meta('og:title').replace(/\s*[-|].*$/, '')).trim();
+    const poster = meta('og:image') ? this.abs(meta('og:image')) : '';
+    const genres = [];
+    doc.querySelectorAll('a[href*="genre="]').forEach(a => { const g = (a.textContent || '').trim(); if (g && genres.indexOf(g) < 0) { genres.push(g); } });
+    const eps = [], have = {};
+    doc.querySelectorAll('a[href*="/anime/"]').forEach(a => {
+      const p = this.parts(a.getAttribute('href'));
+      if (!p || !p.ep || p.show !== id || !/^\d+(\.\d+)?$/.test(p.ep) || have[p.ep]) { return; }
+      have[p.ep] = 1;
+      const t = (a.getAttribute('title') || '').trim();
+      eps.push({ id: id + '/' + p.ep, number: p.ep, title: t && t.toLowerCase() !== title.toLowerCase() ? t : 'Episode ' + p.ep });
+    });
+    eps.sort((a, b) => parseFloat(a.number) - parseFloat(b.number));
+    BZ.log('details: ' + title + ', ' + eps.length + ' episodes');
+    return { title, poster, description: meta('og:description') || meta('description'), genres, episodes: eps };
+  },
+
+  // Watch page finder. It reports what the page holds so a real run shows where the video comes from.
+  async streams(epId) {
+    const body = await this.page('/anime/' + epId);
+    const out = [], seen = {};
+    const add = (name, url, type, extra) => { if (url && !seen[url]) { seen[url] = 1; out.push(Object.assign({ name, url, type, quality: '', headers: { referer: this.base + '/', origin: this.base } }, extra || {})); } };
+    const clean = s => String(s).replace(/\\u0026/g, '&').replace(/\\\//g, '/').replace(/&amp;/g, '&');
+    const text = clean(body);
+
+    const subs = [];
+    (text.match(/https?:\/\/[^'"\s<>\\]+\.(?:vtt|srt|ass)(?:\?[^'"\s<>\\]*)?/gi) || []).forEach((u, i) => { if (subs.every(s => s.url !== u)) { subs.push({ lang: 'Subtitle ' + (i + 1), url: u }); } });
+
+    (text.match(/https?:\/\/[^'"\s<>\\]+\.m3u8(?:\?[^'"\s<>\\]*)?/gi) || []).forEach((u, i) => add('Server ' + (i + 1), u, 'hls', { subs }));
+    (text.match(/https?:\/\/[^'"\s<>\\]+\.mp4(?:\?[^'"\s<>\\]*)?/gi) || []).forEach((u, i) => add('MP4 ' + (i + 1), u, 'mp4', { subs }));
+
+    const doc = BZ.html(body);
+    const frames = [];
+    doc.querySelectorAll('iframe[src],iframe[data-src]').forEach(f => { frames.push(this.abs(f.getAttribute('src') || f.getAttribute('data-src'))); });
+    const scripts = [];
+    doc.querySelectorAll('script[src]').forEach(s => scripts.push(this.abs(s.getAttribute('src'))));
+    const hints = (text.match(/["'`](\/(?:api|ajax|_next\/data|embed|player|source|sources|stream)[^"'`\s]{0,120})["'`]/gi) || []).slice(0, 15);
+    BZ.log('watch page: ' + out.length + ' direct links, ' + frames.length + ' iframes, ' + subs.length + ' subtitle files');
+    if (frames.length) { BZ.log('iframes: ' + frames.slice(0, 5).join(' | ')); }
+    if (scripts.length) { BZ.log('scripts: ' + scripts.slice(0, 8).map(u => u.replace(this.base, '')).join(' | ')); }
+    if (hints.length) { BZ.log('endpoint hints: ' + hints.join(' | ')); }
+    const srv = Array.from(doc.querySelectorAll('[data-src],[data-url],[data-link],[data-id],[data-server]')).slice(0, 8).map(e => e.tagName.toLowerCase() + ' ' + Array.from(e.attributes).filter(a => /^data-/.test(a.name)).map(a => a.name + '=' + String(a.value).slice(0, 60)).join(' '));
+    if (srv.length) { BZ.log('server attributes: ' + srv.join(' | ')); }
+
+    frames.forEach((u, i) => { if (!/youtube|facebook|disqus|discord/i.test(u)) { add('Web player ' + (i + 1), u, 'embed'); } });
+    if (!out.length) { throw new Error('No video found on the watch page yet. Open Settings > About > Plugin test log and send it.'); }
+    return out;
+  }
+});
