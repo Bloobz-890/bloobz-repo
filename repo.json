@@ -99,6 +99,18 @@
       "category": [
         "kdrama"
       ]
+    },
+    {
+      "id": "anichan",
+      "name": "AniChan",
+      "description": "Anime, SUB and DUB (anichan.to). First version: stream finder, needs a test",
+      "lang": "en",
+      "version": 1,
+      "status": "beta",
+      "url": "plugins/anichan.js",
+      "category": [
+        "anime"
+      ]
     }
   ]
 }
