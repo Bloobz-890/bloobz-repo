@@ -53,18 +53,6 @@
       ]
     },
     {
-      "id": "anikotoprobe",
-      "name": "Anikoto Probe",
-      "description": "Test plugin: logs what the Anikoto pages contain. Plays nothing.",
-      "lang": "en",
-      "version": 3,
-      "status": "beta",
-      "url": "plugins/anikotoprobe.js",
-      "category": [
-        "anime"
-      ]
-    },
-    {
       "id": "moviebox",
       "name": "MovieBox",
       "description": "Movies and series, Hindi/English dubs. Needs BlooBZ app v37+",
