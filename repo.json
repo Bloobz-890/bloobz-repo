@@ -91,9 +91,9 @@
     {
       "id": "anichan",
       "name": "AniChan",
-      "description": "Anime, SUB and DUB (anichan.to). Search \"log\" to read its log",
+      "description": "Anime, SUB and DUB (anichan.to). Streams need a check the plugin may not pass. Search \"log\" to read its log",
       "lang": "en",
-      "version": 3,
+      "version": 4,
       "status": "beta",
       "url": "plugins/anichan.js",
       "category": [
