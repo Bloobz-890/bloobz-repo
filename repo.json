@@ -91,9 +91,9 @@
     {
       "id": "anichan",
       "name": "AniChan",
-      "description": "Anime, SUB and DUB (anichan.to). First version: stream finder, needs a test",
+      "description": "Anime, SUB and DUB (anichan.to). Search \"log\" to read its log",
       "lang": "en",
-      "version": 1,
+      "version": 2,
       "status": "beta",
       "url": "plugins/anichan.js",
       "category": [
