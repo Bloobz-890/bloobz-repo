@@ -93,7 +93,7 @@
       "name": "AniChan",
       "description": "Anime, SUB and DUB (anichan.to). Search \"log\" to read its log",
       "lang": "en",
-      "version": 2,
+      "version": 3,
       "status": "beta",
       "url": "plugins/anichan.js",
       "category": [
