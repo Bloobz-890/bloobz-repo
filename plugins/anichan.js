@@ -5,7 +5,7 @@
 BZ.register({
   id: 'anichan',
   name: 'AniChan',
-  version: 3,
+  version: 4,
   base: 'https://anichan.to',
 
   async page(path) {
@@ -175,6 +175,31 @@ BZ.register({
     hits.forEach(h => this.log('code: ' + h));
   },
 
+  // One plain request to the site's own server-list address, the way its page makes it, and nothing else.
+  // No session is created and no verification step is touched. If the site wants one, it answers 401/403 and this stops.
+  async apiTry(epId, add) {
+    const parts = String(epId).split('/');
+    const aid = parts[0], ep = parts[parts.length - 1];
+    if (!/^\d+$/.test(aid) || !ep) { return; }
+    const url = this.base + '/api/watch/servers?anilistId=' + aid + '&ep=' + encodeURIComponent(ep) + '&category=sub';
+    let r;
+    try { r = await BZ.get(url, { referer: this.base + '/anime/' + epId, origin: this.base }); } catch (e) { this.log('servers: ' + e.message); return; }
+    const b = String(r.body || '');
+    this.log('servers -> ' + r.status + ', ' + b.length + ' chars: ' + b.replace(/\s+/g, ' ').slice(0, 260));
+    if (r.status === 401 || r.status === 403 || r.status === 429) {
+      this.apiNote = 'AniChan wants a human check before it gives out video servers (answer ' + r.status + '). This plugin cannot pass it, so streams are not available.';
+      return;
+    }
+    if (r.status < 200 || r.status >= 300) { return; }
+    let j = null; try { j = JSON.parse(b); } catch (e) { return; }
+    const urls = JSON.stringify(j).replace(/\\u0026/g, '&').replace(/\\\//g, '/');
+    const subs = [];
+    (urls.match(/https?:\/\/[^"'\s\\]+\.(?:vtt|srt|ass)(?:\?[^"'\s\\]*)?/gi) || []).forEach((u, i) => subs.push({ lang: 'Subtitle ' + (i + 1), url: u }));
+    (urls.match(/https?:\/\/[^"'\s\\]+\.m3u8(?:\?[^"'\s\\]*)?/gi) || []).forEach((u, i) => add('Server ' + (i + 1), u, 'hls', { subs }));
+    (urls.match(/https?:\/\/[^"'\s\\]+\.mp4(?:\?[^"'\s\\]*)?/gi) || []).forEach((u, i) => add('MP4 ' + (i + 1), u, 'mp4', { subs }));
+    this.log('servers parsed: ' + Object.keys(j || {}).join(',') + ' keys; streams added: ' + subs.length + ' subs');
+  },
+
   // Watch page finder. It reports what the page holds so a real run shows where the video comes from.
   async streams(epId) {
     const body = await this.page('/anime/' + epId);
@@ -202,8 +227,8 @@ BZ.register({
     if (srv.length) { this.log('server attributes: ' + srv.join(' | ')); }
 
     frames.forEach((u, i) => { if (!/youtube|facebook|disqus|discord/i.test(u)) { add('Web player ' + (i + 1), u, 'embed'); } });
-    if (!out.length) { try { await this.probe(body, scripts); } catch (e) { this.log('probe: ' + e.message); } }
-    if (!out.length) { throw new Error('No video found on the watch page yet. Open Settings > About > Plugin test log and send it.'); }
+    if (!out.length) { await this.apiTry(epId, add); }
+    if (!out.length) { throw new Error(this.apiNote || 'No video found on the watch page. Open the plugin log (search "log") and send it.'); }
     return out;
   }
 });
