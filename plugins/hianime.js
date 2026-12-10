@@ -217,7 +217,42 @@ const HLSQ = (() => {
       const badge = [sub ? 'SUB ' + sub : '', dub ? 'DUB ' + dub : ''].filter(Boolean).join(' ') || tx(q1(it, 'div.fd-infor > span.fdi-item'));
       out.push({ id, title, poster: absU(img(q1(it, 'img')), b), badge });
     });
+    if (!out.length) { const g = cardsGeneric(d, b); if (g.length) { log('cards: usual markup not found, generic reader found ' + g.length); return g; } }
     return out;
+  }
+
+  /* Fallback when the site's markup is not the usual one: find every link that looks like a show page (slug-123) and take the
+     title and poster from the card around it. Also logs what the page looks like so the exact selectors can be fixed. */
+  const SHOW = /^[^\/]+-\d+$/;
+  const SKIP = /^(watch|search|genre|az-list|user|top|home|news|community|login|register|ajax|api)\b/;
+  function cardsGeneric(d, b) {
+    const out = [], seen = {};
+    qa(d, 'a[href]').forEach(a => {
+      const id = cleanId(a.getAttribute('href'));
+      if (!SHOW.test(id) || SKIP.test(id) || seen[id]) { return; }
+      let box = a, im = q1(a, 'img');
+      for (let i = 0; i < 4 && !im && box.parentElement; i++) {
+        const up = box.parentElement, ids = {};
+        qa(up, 'a[href]').forEach(x => { const k = cleanId(x.getAttribute('href')); if (SHOW.test(k)) { ids[k] = 1; } });
+        if (Object.keys(ids).length > 1) { break; }
+        box = up; im = q1(box, 'img');
+      }
+      const title = (a.getAttribute('title') || '').trim() || tx(q1(box, '.film-name, .dynamic-name, .name, h3, h2')) || (im && (im.getAttribute('alt') || '').trim()) || tx(a);
+      if (!title || title.length > 140) { return; }
+      seen[id] = 1;
+      out.push({ id, title, poster: absU(img(im), b), badge: '' });
+    });
+    return out;
+  }
+  function diag(html, tag) {
+    try {
+      const d = BZ.html(html), all = qa(d, 'a[href]');
+      const shows = all.filter(a => SHOW.test(cleanId(a.getAttribute('href'))));
+      log(tag + ' shape: ' + html.length + ' chars, ' + all.length + ' links, ' + shows.length + ' show-like links, next_data=' + /__NEXT_DATA__|__next_f/.test(html) + ', flw-item=' + qa(d, '.flw-item').length);
+      shows.slice(0, 3).forEach(a => { log(tag + ' link ' + cleanId(a.getAttribute('href')) + ' | ' + String((a.parentElement || a).outerHTML).replace(/\s+/g, ' ').slice(0, 260)); });
+      const cls = {}; qa(d, '[class]').forEach(e => { String(e.getAttribute('class')).split(/\s+/).forEach(c => { if (/item|card|film|poster|anime|list/i.test(c)) { cls[c] = (cls[c] || 0) + 1; } }); });
+      log(tag + ' classes: ' + Object.keys(cls).sort((x, y) => cls[y] - cls[x]).slice(0, 14).map(c => c + 'x' + cls[c]).join(' '));
+    } catch (e) { log('diag failed: ' + e.message); }
   }
 
   const ROWS = [
@@ -287,13 +322,13 @@ const HLSQ = (() => {
   BZ.register({
     id: 'hianime',
     name: 'HiAnime',
-    version: 1,
+    version: 2,
     base: DEF,
     test: 'one piece',
 
     async home() {
       const b = await base();
-      const got = await Promise.all(ROWS.map(async r => { try { return { title: r[0], items: cards(await get(r[1]), b) }; } catch (e) { log(r[0] + ': ' + e.message); return { title: r[0], items: [] }; } }));
+      const got = await Promise.all(ROWS.map(async r => { try { const h = await get(r[1]); const items = cards(h, b); if (!items.length && !this._d) { this._d = 1; diag(h, 'home'); } return { title: r[0], items }; } catch (e) { log(r[0] + ': ' + e.message); return { title: r[0], items: [] }; } }));
       const rows = got.filter(r => r.items.length);
       log('home rows: ' + rows.map(r => r.title + ' (' + r.items.length + ')').join(', '));
       return { rows };
@@ -302,7 +337,9 @@ const HLSQ = (() => {
     async search(qy, page) {
       if (String(qy).trim().toLowerCase() === 'log') { return [{ id: 'log', title: 'HiAnime log', poster: '', badge: 'LOG' }]; }
       const b = await base();
-      const list = cards(await get('/search?keyword=' + encodeURIComponent(qy) + (page && page > 1 ? '&page=' + page : '')), b);
+      const sh = await get('/search?keyword=' + encodeURIComponent(qy) + (page && page > 1 ? '&page=' + page : ''));
+      const list = cards(sh, b);
+      if (!list.length) { diag(sh, 'search'); }
       log('search "' + qy + '": ' + list.length + ' results');
       return list;
     },
@@ -334,6 +371,7 @@ const HLSQ = (() => {
         eps.push({ id: eid, number: num, title: t || 'Episode ' + num });
       });
       log('details: ' + title + ', ' + eps.length + ' episodes');
+      if (!title || !eps.length) { diag(html, 'details'); }
       return { title, poster, description, genres, episodes: eps };
     },
 
