@@ -99,6 +99,18 @@
       "category": [
         "anime"
       ]
+    },
+    {
+      "id": "hianime",
+      "name": "HiAnime",
+      "description": "Anime, SUB and DUB (hianime.at, Megaplay). First version, needs a test. Search \"log\" to read its log",
+      "lang": "en",
+      "version": 1,
+      "status": "beta",
+      "url": "plugins/hianime.js",
+      "category": [
+        "anime"
+      ]
     }
   ]
 }
