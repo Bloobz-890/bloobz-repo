@@ -1,0 +1,169 @@
+/* Animesalt plugin for BlooBZ (animesalt.cx, Hindi-dubbed anime and cartoons).
+   Written from the logic of the CloudStream Animesalt provider by phisher98 (GPL-3.0).
+   Not tested against the live site yet: it writes what it sees to a log, read it by searching "log" inside Animesalt. */
+(() => {
+  const DEF = 'https://animesalt.cx';
+  const UA = 'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36';
+  const tx = e => ((e && e.textContent) || '').replace(/\s+/g, ' ').trim();
+  const q1 = (d, s) => { try { return d.querySelector(s); } catch (e) { return null; } };
+  const qa = (d, s) => { try { return [].slice.call(d.querySelectorAll(s)); } catch (e) { return []; } };
+  const LK = 'bz_animesalt_log';
+  const log = m => {
+    try { BZ.log(m); } catch (e) { /* ignore */ }
+    try {
+      const d = new Date(), z = n => (n < 10 ? '0' : '') + n;
+      let l = []; try { l = JSON.parse(localStorage.getItem(LK) || '[]'); } catch (e) { l = []; }
+      l.push(z(d.getHours()) + ':' + z(d.getMinutes()) + ':' + z(d.getSeconds()) + ' ' + String(m));
+      if (l.length > 150) { l = l.slice(-150); }
+      localStorage.setItem(LK, JSON.stringify(l));
+    } catch (e) { /* storage not available */ }
+  };
+  const readLog = () => { try { const l = JSON.parse(localStorage.getItem(LK) || '[]'); return l.length ? '(newest first)\n' + l.slice().reverse().join('\n') : ''; } catch (e) { return ''; } };
+  const path = u => String(u || '').replace(/^https?:\/\/[^/]+/, '');
+  const absU = u => { u = String(u || '').trim(); if (!u) { return ''; } if (u.indexOf('//') === 0) { return 'https:' + u; } return /^https?:/.test(u) ? u : (u.charAt(0) === '/' ? DEF + u : ''); };
+  const img = e => (e && (e.getAttribute('data-src') || e.getAttribute('src'))) || '';
+
+  const get = async (p, extra) => {
+    const url = /^https?:/.test(p) ? p : DEF + p;
+    const r = await BZ.get(url, Object.assign({ referer: DEF + '/', ua: UA }, extra || {}));
+    const body = String(r.body || '');
+    log((extra && extra.method === 'POST' ? 'POST ' : 'GET ') + path(url).slice(0, 60) + ' -> ' + r.status + ', ' + body.length + ' chars');
+    if (r.status < 200 || r.status >= 300) { throw new Error('Site answered ' + r.status + (r.status === 403 || r.status === 503 || r.status === 429 ? ' (blocked by protection page)' : '')); }
+    return body;
+  };
+  const post = (fields) => get('/wp-admin/admin-ajax.php', {
+    method: 'POST',
+    body: Object.keys(fields).map(k => encodeURIComponent(k) + '=' + encodeURIComponent(fields[k])).join('&'),
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8', 'X-Requested-With': 'XMLHttpRequest', Origin: DEF }
+  });
+
+  const cards = html => {
+    const d = BZ.html(html), out = [], seen = {};
+    qa(d, 'article').forEach(a => {
+      const l = q1(a, 'a[href]'); const href = l && l.getAttribute('href');
+      const title = tx(q1(a, 'header h2')) || tx(q1(a, 'h2')) || (l && (l.getAttribute('title') || ''));
+      if (!href || !title) { return; }
+      const id = path(href);
+      if (seen[id]) { return; }
+      seen[id] = 1;
+      out.push({ id, title, poster: absU(img(q1(a, 'img'))), badge: '' });
+    });
+    return out;
+  };
+
+  const ROWS = [
+    ['On-Air Shows', 'category/status/ongoing'],
+    ['New Anime Arrivals', 'category/type/anime/?type=series'],
+    ['Latest Anime Movies', 'category/type/anime/?type=movies'],
+    ['Cartoon Series', 'category/type/cartoon/?type=series'],
+    ['Cartoon Films', 'category/type/cartoon/?type=movies'],
+    ['Crunchyroll', 'category/network/crunchyroll'],
+    ['Netflix', 'category/network/netflix'],
+    ['Prime Video', 'category/network/prime-video']
+  ];
+  const rowUrl = (p, n) => { const s = p.split('/?type='); return '/' + s[0] + '/page/' + n + (s[1] ? '/?type=' + s[1] : ''); };
+
+  const b64 = s => { try { return decodeURIComponent(escape(atob(s))); } catch (e) { try { return atob(s); } catch (e2) { return ''; } } };
+
+  /* an embed page: look for a direct stream inside, otherwise hand the embed itself to the app */
+  const resolve = async (embed, label) => {
+    try {
+      const r = await BZ.get(embed, { referer: DEF + '/', ua: UA });
+      const h = String(r.body || '').replace(/\\\//g, '/');
+      const m = h.match(/https?:\/\/[^"'\s\\<>]+\.m3u8[^"'\s\\<>]*/);
+      const p = !m && h.match(/https?:\/\/[^"'\s\\<>]+\.mp4[^"'\s\\<>]*/);
+      const o = new URL(embed).origin;
+      if (m) { log('embed ' + path(embed).slice(0, 30) + ' -> direct hls'); return { name: label, url: m[0], type: 'hls', quality: 'Auto', headers: { referer: o + '/', origin: o } }; }
+      if (p) { log('embed ' + new URL(embed).host + ' -> direct mp4'); return { name: label, url: p[0], type: 'mp4', quality: 'Auto', headers: { referer: o + '/', origin: o } }; }
+    } catch (e) { log('embed ' + embed.slice(0, 50) + ': ' + e.message); }
+    return { name: label + ' (web)', url: embed, type: 'embed', quality: 'Auto' };
+  };
+
+  BZ.register({
+    id: 'animesalt',
+    name: 'Animesalt',
+    version: 1,
+    base: DEF,
+    test: 'naruto',
+
+    async home() {
+      const got = await Promise.all(ROWS.map(async r => { try { return { title: r[0], items: cards(await get(rowUrl(r[1], 1))) }; } catch (e) { log(r[0] + ': ' + e.message); return { title: r[0], items: [] }; } }));
+      const rows = got.filter(r => r.items.length);
+      log('home rows: ' + rows.map(r => r.title + ' (' + r.items.length + ')').join(', '));
+      return { rows };
+    },
+
+    async search(qy, page) {
+      if (String(qy).trim().toLowerCase() === 'log') { return [{ id: 'log', title: 'Animesalt log', poster: '', badge: 'LOG' }]; }
+      let list = [];
+      try {
+        const body = await post({ action: 'torofilm_infinite_scroll', page: String(page || 1), per_page: '12', query_type: 'search', 'query_args[s]': qy });
+        let html = body;
+        try { const j = JSON.parse(body); html = (j.data && j.data.content) || j.content || (typeof j.data === 'string' ? j.data : '') || ''; } catch (e) { /* html answer */ }
+        list = cards(html);
+      } catch (e) { log('search ajax: ' + e.message); }
+      if (!list.length) { try { list = cards(await get('/?s=' + encodeURIComponent(qy))); } catch (e) { log('search page: ' + e.message); } }
+      log('search "' + qy + '": ' + list.length + ' results');
+      return list;
+    },
+
+    async details(id) {
+      if (id === 'log') { return { title: 'Animesalt log', poster: '', description: readLog() || 'The log is empty. Open Home, a search or an episode, then search "log" again.', genres: [], episodes: [] }; }
+      const html = await get(id);
+      const d = BZ.html(html);
+      const title = tx(q1(d, 'h1')) || tx(q1(d, 'title')).replace(/\s*[-|].*$/, '');
+      const og = q1(d, 'meta[property="og:image"]');
+      const poster = absU(img(q1(d, 'div.bd > div:nth-child(1) > img')) || img(q1(d, 'div.bgft img')) || (og && og.getAttribute('content')) || '');
+      const description = tx(q1(d, '#overview-text p')) || tx(q1(d, '#overview-text'));
+      const genres = [];
+      qa(d, 'a[href*="/category/genre/"]').forEach(a => { const g = tx(a); if (g && genres.indexOf(g) < 0) { genres.push(g); } });
+      const eps = [], have = {};
+      const seasons = qa(d, 'div.season-buttons a');
+      const take = (h, season, multi) => {
+        qa(BZ.html(h), 'li article').forEach((a, i) => {
+          const l = q1(a, 'a[href]'); const href = l && l.getAttribute('href'); if (!href) { return; }
+          const eid = path(href); if (have[eid]) { return; } have[eid] = 1;
+          const t = tx(q1(a, 'h2.entry-title')) || tx(q1(a, 'h2'));
+          const m = t.match(/(\d+)\s*x\s*(\d+)/i);
+          const n = m ? m[2] : String(i + 1);
+          eps.push({ id: eid, number: multi ? 'S' + (season || (m && m[1]) || 1) + 'E' + n : n, title: t || 'Episode ' + n });
+        });
+      };
+      if (seasons.length) {
+        for (const s of seasons) {
+          try { take(await post({ action: 'action_select_season', season: s.getAttribute('data-season') || '', post: s.getAttribute('data-post') || '' }), s.getAttribute('data-season'), seasons.length > 1); } catch (e) { log('season: ' + e.message); }
+        }
+      } else if (/\/movies\//.test(id) || !qa(d, 'section.episodes article').length) {
+        eps.push({ id, number: '1', title: title || 'Movie' });
+      }
+      log('details: ' + title + ', ' + seasons.length + ' seasons, ' + eps.length + ' episodes');
+      if (!title || !eps.length) { log('details shape: ' + html.length + ' chars, articles=' + qa(d, 'article').length + ', season-buttons=' + seasons.length + ', iframes=' + qa(d, 'iframe').length); }
+      return { title, poster, description, genres, episodes: eps };
+    },
+
+    async streams(epId) {
+      const html = await get(epId);
+      const frames = qa(BZ.html(html), 'iframe');
+      log('player frames: ' + frames.length);
+      const jobs = [], seen = {};
+      const add = (u, label) => { u = absU(u); if (!u || seen[u]) { return; } seen[u] = 1; jobs.push(resolve(u, label)); };
+      frames.forEach((f, i) => {
+        const src = f.getAttribute('src') || f.getAttribute('data-src') || '';
+        if (!src) { return; }
+        if (/data=/.test(src)) {
+          try {
+            const raw = decodeURIComponent(src.split('data=')[1].split('&')[0]);
+            const arr = JSON.parse(b64(raw));
+            log('data list: ' + arr.length + ' entries');
+            arr.forEach((o, k) => { if (o && o.link) { add(String(o.link).replace(/\\\//g, '/'), (o.language || 'Server') + (arr.length > 1 ? ' ' + (k + 1) : '')); } });
+          } catch (e) { log('data= not readable: ' + e.message); }
+        } else { add(src, 'Server ' + (i + 1)); }
+      });
+      const out = (await Promise.all(jobs)).filter(Boolean);
+      out.sort((a, b) => (a.type === 'embed') - (b.type === 'embed'));
+      log('streams ready: ' + out.length + ' (' + out.filter(s => s.type !== 'embed').length + ' direct)');
+      if (!out.length) { throw new Error('No player found. Search "log" in Animesalt and send the log.'); }
+      return out;
+    }
+  });
+})();

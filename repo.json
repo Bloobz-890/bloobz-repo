@@ -111,6 +111,18 @@
       "category": [
         "anime"
       ]
+    },
+    {
+      "id": "animesalt",
+      "name": "Animesalt",
+      "description": "Hindi-dubbed anime and cartoons (animesalt.cx). First version, needs a test. Search \"log\" to read its log",
+      "lang": "hi",
+      "version": 1,
+      "status": "beta",
+      "url": "plugins/animesalt.js",
+      "category": [
+        "anime"
+      ]
     }
   ]
 }
