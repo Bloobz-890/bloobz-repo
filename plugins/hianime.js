@@ -266,10 +266,11 @@ const HLSQ = (() => {
 
   /* ---- streams ---- */
   const getJ = async (url, ref, org) => {
-    const r = await BZ.get(url, { referer: ref, origin: org, ua: UA, extra: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': '*/*' } });
-    log('GET ' + url.replace(/^https?:\/\/[^/]+/, '') + ' -> ' + r.status);
+    const r = await BZ.get(url, { referer: ref, ua: UA, headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json, text/javascript, */*; q=0.01', 'Accept-Language': 'en-US,en;q=0.9', 'Origin': org } });
+    const body = String(r.body || '');
+    log('GET ' + url.replace(/^https?:\/\/[^/]+/, '') + ' -> ' + r.status + ', ' + body.length + ' chars');
     if (r.status < 200 || r.status >= 300) { throw new Error('answered ' + r.status); }
-    return JSON.parse(String(r.body || ''));
+    try { return JSON.parse(body); } catch (e) { throw new Error('not json: ' + body.replace(/\s+/g, ' ').slice(0, 120)); }
   };
   const fileOf = o => {
     if (!o) { return ''; }
@@ -283,14 +284,20 @@ const HLSQ = (() => {
     try { const t = new TextDecoder().decode(unb64u(h)); if (/^https?:\/\//i.test(t)) { return t; } } catch (e) { /* not base64 */ }
     return '';
   };
+  const playerParams = js => {
+    const re = /\bconst\s+[\w$]+="((?:\\.|[^"\\])*)",[\w$]+="((?:\\.|[^"\\])*)",[\w$]+="((?:\\.|[^"\\])*)",[\w$]+=(\d+);function\s+[\w$]+\(/g; let m;
+    while ((m = re.exec(js))) { if (js.slice(re.lastIndex, re.lastIndex + 2500).indexOf('AES-CBC') >= 0) { const un = x => { try { return JSON.parse('"' + x + '"'); } catch (e) { return x; } }; return { key: un(m[1]), iv: un(m[2]), secret: un(m[3]), ttl: parseInt(m[4], 10) || 0 }; } }
+    throw new Error('Player keys changed');
+  };
   const SECRET = 'MpCdnT0k3n!9f2K#xQ7vL5mR8wN1pY4s';
 
   async function megaplay(embed, type, name) {
     const b = await base();
     const eu = new URL(embed), org = eu.origin;
-    const r = await BZ.get(embed, { referer: b + '/', ua: UA });
+    const r = await BZ.get(embed, { referer: b + '/', ua: UA, headers: { 'Accept': 'text/html,application/xhtml+xml,*/*;q=0.8', 'Accept-Language': 'en-US,en;q=0.9' } });
     const html = String(r.body || '');
     log('embed ' + eu.host + eu.pathname + ' -> ' + r.status + ', ' + html.length + ' chars');
+    if (r.status < 200 || r.status >= 300) { throw new Error('embed answered ' + r.status); }
     const d = BZ.html(html);
     const holder = q1(d, '#megaplay-player') || q1(d, 'div.linkserver') || q1(d, 'li.linkserver');
     let id = holder && (holder.getAttribute('data-id') || '');
@@ -303,26 +310,37 @@ const HLSQ = (() => {
       try { j = await getJ(org + p + '?id=' + id + '&type=' + type, embed, org); if (j) { break; } } catch (e) { lastErr = p + ': ' + e.message; log('sources ' + lastErr); }
     }
     if (!j) { throw new Error(lastErr || 'no sources answer'); }
-    let file = fileOf(j.sources);
-    if (!file && j.enc) {
-      try { file = fileOf(decryptSource(j.enc, 'i?LMTAx0Q6,:}50U', "W0;27ToaUpl_P%'c")); } catch (e) { log('decrypt (enc) failed: ' + e.message); }
+    log('answer keys: ' + Object.keys(j).join(',') + (j.enc ? ' (encrypted)' : ''));
+    let file = fileOf(j.sources), signed = false;
+    const enc = j.enc || (typeof j.sources === 'string' && !/^https?:/.test(j.sources) ? j.sources : '');
+    if (!file && enc) {
+      /* keys come from the player's own script first (they change), the old fixed ones are only a fallback */
+      try {
+        const sm = html.match(/<script[^>]+src=["']([^"']*e1-player[^"']*)["']/i) || html.match(/<script[^>]+src=["']([^"']*player[^"']*\.js[^"']*)["']/i);
+        if (!sm) { throw new Error('no player script'); }
+        let su = sm[1]; su = su.indexOf('//') === 0 ? 'https:' + su : (su[0] === '/' ? org + su : su);
+        const pr = await BZ.get(su, { referer: embed, ua: UA });
+        const P = playerParams(String(pr.body || ''));
+        file = fileOf(signAll(decryptSource(enc, P.key, P.iv), P.secret, P.ttl)); signed = !!file;
+        log('decrypted with the player keys: ' + (file ? 'ok' : 'no file'));
+      } catch (e) {
+        log('player keys: ' + e.message + ', trying the fixed keys');
+        try { file = fileOf(decryptSource(enc, 'i?LMTAx0Q6,:}50U', "W0;27ToaUpl_P%'c")); } catch (e2) { log('fixed keys failed: ' + e2.message); }
+      }
     }
-    if (!file && typeof j.sources === 'string') {
-      try { file = fileOf(decryptSource(j.sources, 'i?LMTAx0Q6,:}50U', "W0;27ToaUpl_P%'c")); } catch (e) { log('decrypt (sources) failed: ' + e.message); }
-    }
-    if (!file) { log('no file in answer, keys: ' + Object.keys(j).join(',')); throw new Error('no stream link in answer'); }
+    if (!file) { throw new Error('no stream link in answer'); }
     const subs = [];
     (Array.isArray(j.tracks) ? j.tracks : []).forEach(t => {
       if (t && t.file && /caption|subtitle/i.test(t.kind || 'captions')) { subs.push({ lang: t.label || 'Subtitle', url: absU(t.file, org) }); }
     });
-    const url = signUrl(file, SECRET, 90);
+    const url = signed ? file : signUrl(file, SECRET, 90);
     return { name, url, type: 'hls', quality: '', headers: { referer: org + '/', origin: org }, subs };
   }
 
   BZ.register({
     id: 'hianime',
     name: 'HiAnime',
-    version: 2,
+    version: 3,
     base: DEF,
     test: 'one piece',
 
