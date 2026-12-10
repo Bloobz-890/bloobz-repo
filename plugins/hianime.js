@@ -162,7 +162,7 @@ const HLSQ = (() => {
       localStorage.setItem(LK, JSON.stringify(l));
     } catch (e) { /* storage not available */ }
   };
-  const readLog = () => { try { const l = JSON.parse(localStorage.getItem(LK) || '[]'); return l.length ? l.join('\n') : ''; } catch (e) { return ''; } };
+  const readLog = () => { try { const l = JSON.parse(localStorage.getItem(LK) || '[]'); return l.length ? '(newest first)\n' + l.slice().reverse().join('\n') : ''; } catch (e) { return ''; } };
 
   /* ---- site address: the CloudStream plugin reads a shared domain list, so do the same, keep it 6 hours, fall back to the default ---- */
   let BASE = '';
@@ -291,6 +291,26 @@ const HLSQ = (() => {
   };
   const SECRET = 'MpCdnT0k3n!9f2K#xQ7vL5mR8wN1pY4s';
 
+  /* ZokoAnime embeds: the page holds window.__P = base64 text, XOR-ed with a fixed word, that turns into JSON { src, subtitles } */
+  async function zoko(embed, name) {
+    const b = await base();
+    const org = new URL(embed).origin;
+    const r = await BZ.get(embed, { referer: b + '/', ua: UA, headers: { 'Accept': 'text/html,application/xhtml+xml,*/*;q=0.8', 'Accept-Language': 'en-US,en;q=0.9' } });
+    const html = String(r.body || '');
+    log('zoko ' + embed.replace(/^https?:\/\/[^/]+/, '').slice(0, 40) + ' -> ' + r.status + ', ' + html.length + ' chars');
+    if (r.status < 200 || r.status >= 300) { throw new Error('zoko answered ' + r.status); }
+    const m = html.match(/window\.__P\s*=\s*"([^"]+)"/);
+    if (!m) { throw new Error('no payload on the zoko page'); }
+    const raw = unb64u(m[1]), key = 'otaku-embed-v1', bytes = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) { bytes[i] = raw[i] ^ key.charCodeAt(i % key.length); }
+    let j; try { j = JSON.parse(new TextDecoder().decode(bytes)); } catch (e) { throw new Error('zoko payload did not decode'); }
+    if (!j || !j.src) { throw new Error('no zoko file'); }
+    const subs = [];
+    (Array.isArray(j.subtitles) ? j.subtitles : []).forEach(t => { if (t && t.src) { subs.push({ lang: t.label || t.lang || 'Subtitle', url: absU(t.src, org) }); } });
+    const url = absU(j.src, org);
+    return { name, url, type: /m3u8/i.test(url) ? 'hls' : 'mp4', quality: '', headers: { referer: org + '/', origin: org }, subs };
+  }
+
   async function megaplay(embed, type, name) {
     const b = await base();
     const eu = new URL(embed), org = eu.origin;
@@ -340,7 +360,7 @@ const HLSQ = (() => {
   BZ.register({
     id: 'hianime',
     name: 'HiAnime',
-    version: 3,
+    version: 4,
     base: DEF,
     test: 'one piece',
 
@@ -409,8 +429,9 @@ const HLSQ = (() => {
         if (!embed || seen[type + embed]) { return; }
         seen[type + embed] = 1;
         let host = ''; try { host = new URL(embed).host; } catch (e) { return; }
-        if (!/megaplay|vidtube|shiora|kotocdn|akira/i.test(host)) { log('skipped ' + label + ' (' + host + ' has no reader yet)'); return; }
         const tag = type === 'dub' ? 'DUB' : type === 'raw' ? 'RAW' : 'SUB';
+        if (/zokoanime/i.test(host)) { jobs.push(zoko(embed, label + ' ' + tag).catch(e => { log('server ' + label + ' ' + tag + ': ' + e.message); return null; })); return; }
+        if (!/megaplay|vidtube|shiora|kotocdn|akira/i.test(host)) { log('skipped ' + label + ' (' + host + ' has no reader yet)'); return; }
         jobs.push(megaplay(embed, type === 'raw' ? 'sub' : type, label + ' ' + tag).catch(e => { log('server ' + label + ' ' + tag + ': ' + e.message); return null; }));
       });
       const out = (await Promise.all(jobs)).filter(Boolean);
