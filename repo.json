@@ -123,6 +123,18 @@
       "category": [
         "anime"
       ]
+    },
+    {
+      "id": "streamflix",
+      "name": "StreamFlix",
+      "description": "Movies and TV in many languages (api.streamflix.app). First version, needs a test. Search \"log\" to read its log",
+      "lang": "en",
+      "version": 1,
+      "status": "beta",
+      "url": "plugins/streamflix.js",
+      "category": [
+        "movies"
+      ]
     }
   ]
 }
