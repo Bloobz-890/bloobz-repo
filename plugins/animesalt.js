@@ -67,6 +67,20 @@
 
   /* an embed page: look for a direct stream inside, otherwise hand the embed itself to the app */
   const resolve = async (embed, label) => {
+    let host = '', origin = '';
+    try { const u = new URL(embed); host = u.host; origin = u.origin; } catch (e) { return { name: label + ' (web)', url: embed, type: 'embed', quality: 'Auto' }; }
+    /* AWSStream / Zephyrflick players: the last part of the link is a hash, ask the player for the video */
+    const hm = embed.match(/\/(?:video|v|e|embed)\/([A-Za-z0-9_-]{6,})\/?(?:[?#].*)?$/) || embed.match(/\/([A-Za-z0-9_-]{8,})\/?(?:[?#].*)?$/);
+    if (hm && !/megaplay|abyss|short\.icu|rapid-cloud/i.test(host)) {
+      try {
+        const r = await BZ.get(origin + '/player/index.php?data=' + hm[1] + '&do=getVideo', { method: 'POST', body: 'hash=' + encodeURIComponent(hm[1]) + '&r=' + encodeURIComponent(DEF), referer: embed, ua: UA, headers: { 'X-Requested-With': 'XMLHttpRequest', 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8', Origin: origin } });
+        const t = String(r.body || '').replace(/\\\//g, '/');
+        let src = '';
+        try { const j = JSON.parse(t); src = j.videoSource || j.securedLink || ''; } catch (e) { const m = t.match(/https?:\/\/[^"'\s\\<>]+\.m3u8[^"'\s\\<>]*/); src = m ? m[0] : ''; }
+        log('getVideo ' + host + ' -> ' + r.status + ', ' + t.length + ' chars, ' + (src ? 'stream found' : 'no stream: ' + t.slice(0, 80).replace(/\s+/g, ' ')));
+        if (src) { return { name: label, url: src, type: /\.mp4(\?|$)/.test(src) ? 'mp4' : 'hls', quality: 'Auto', headers: { referer: origin + '/', origin } }; }
+      } catch (e) { log('getVideo ' + host + ': ' + e.message); }
+    } else { log('embed host ' + host + ' (no hash reader)'); }
     try {
       const r = await BZ.get(embed, { referer: DEF + '/', ua: UA });
       const h = String(r.body || '').replace(/\\\//g, '/');
@@ -82,7 +96,7 @@
   BZ.register({
     id: 'animesalt',
     name: 'Animesalt',
-    version: 1,
+    version: 2,
     base: DEF,
     test: 'naruto',
 
