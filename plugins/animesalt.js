@@ -65,6 +65,21 @@
 
   const b64 = s => { try { return decodeURIComponent(escape(atob(s))); } catch (e) { try { return atob(s); } catch (e2) { return ''; } } };
 
+  /* ask from the phone itself when the app can (some links are made for the address that asked), else through the BlooBZ server */
+  const phoneGet = async (url, ref, extra) => {
+    if (typeof BZ.nat === 'function') {
+      try {
+        const to = new Promise(res => setTimeout(() => res({ status: 0, body: '', timeout: 1 }), 12000));
+        const hd = Object.assign({ referer: ref }, extra || {});
+        const r = await Promise.race([BZ.nat(url, { method: 'GET', headers: hd, ua: UA }), to]);
+        if (r && r.status) { r.via = 'phone'; return r; }
+      } catch (e) { /* fall back */ }
+    }
+    const r = await BZ.get(url, { referer: ref, ua: UA, headers: extra || {} });
+    r.via = 'server';
+    return r;
+  };
+
   /* an embed page: look for a direct stream inside, otherwise hand the embed itself to the app */
   const resolve = async (embed, label) => {
     let host = '', origin = '';
@@ -74,7 +89,9 @@
       const au = embed.replace('https://short.icu', 'https://abyssplayer.com');
       const AH = { Origin: 'https://playhydrax.com' };
       try {
-        const pg = String((await BZ.get(au, { referer: 'https://playhydrax.com/', ua: UA, headers: AH })).body || '');
+        const pr0 = await phoneGet(au, 'https://playhydrax.com/', AH);
+        const pg = String(pr0.body || '');
+        log('abyss page via ' + pr0.via + ' -> ' + pr0.status + ', ' + pg.length + ' chars');
         const dm = pg.match(/const\s+datas\s*=\s*"([^"]*)"/);
         if (!dm) { log('abyss: no data block on the page (' + pg.length + ' chars)'); } else {
           const r = await BZ.get('https://enc-dec.app/api/dec-abyss', { method: 'POST', body: JSON.stringify({ text: dm[1] }), ua: UA, headers: { 'Content-Type': 'application/json' } });
@@ -86,15 +103,15 @@
             let kind = '';
             try {
               const f = src[0].url;
-              const pr = await BZ.get(f, { referer: 'https://playhydrax.com/', ua: UA, headers: { Range: 'bytes=0-255' } });
+              const pr = await phoneGet(f, 'https://playhydrax.com/', { Range: 'bytes=0-255' });
               const b = String(pr.body || '');
               kind = /^\s*#EXTM3U/.test(b) ? 'hls' : (/ftyp/.test(b.slice(0, 64)) ? 'mp4' : '');
               let shape = f; try { const fu = new URL(f); shape = fu.host + fu.pathname.slice(0, 40) + (fu.search ? ' +query' : ''); } catch (e) { /* keep raw */ }
-              log('abyss probe ' + shape + ' -> ' + pr.status + ', ' + b.length + ' chars, starts "' + b.slice(0, 20).replace(/[^\x20-\x7e]/g, '.') + '" => ' + (kind || 'unknown type'));
+              log('abyss probe (' + pr.via + ') ' + shape + ' -> ' + pr.status + ', ' + b.length + ' chars, starts "' + b.slice(0, 20).replace(/[^\x20-\x7e]/g, '.') + '" => ' + (kind || 'unknown type'));
             } catch (e) { log('abyss probe: ' + e.message); }
             const outs = src.map(x => {
               const q = String(x.type || '').match(/\d{3,4}p/i);
-              return { name: label + (q ? ' ' + q[0] : '') + (x.codec ? ' [' + String(x.codec).toUpperCase() + ']' : ''), url: x.url, type: kind || (/\.m3u8/i.test(x.url) ? 'hls' : 'mp4'), quality: q ? q[0] : 'Auto', headers: { referer: 'https://playhydrax.com/' } };
+              return { name: label + (q ? ' ' + q[0] : '') + (x.codec ? ' [' + String(x.codec).toUpperCase() + ']' : ''), url: x.url, type: kind || (/\.m3u8/i.test(x.url) ? 'hls' : 'mp4'), quality: q ? q[0] : 'Auto', headers: { referer: 'https://playhydrax.com/', ua: UA } };
             });
             return outs;
           }
@@ -129,7 +146,7 @@
   BZ.register({
     id: 'animesalt',
     name: 'Animesalt',
-    version: 5,
+    version: 6,
     base: DEF,
     test: 'naruto',
 
@@ -189,8 +206,9 @@
     },
 
     async streams(epId) {
-      const html = await get(epId);
-      const frames = qa(BZ.html(html), 'iframe');
+      let html = await get(epId);
+      let frames = qa(BZ.html(html), 'iframe');
+      if (!frames.length) { log('no player on the first try, asking again'); html = await get(epId); frames = qa(BZ.html(html), 'iframe'); }
       log('player frames: ' + frames.length);
       const jobs = [], seen = {};
       const add = (u, label) => { u = absU(u); if (!u || seen[u]) { return; } seen[u] = 1; jobs.push(resolve(u, label)); };
