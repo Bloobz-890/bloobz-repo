@@ -69,6 +69,25 @@
   const resolve = async (embed, label) => {
     let host = '', origin = '';
     try { const u = new URL(embed); host = u.host; origin = u.origin; } catch (e) { return { name: label + ' (web)', url: embed, type: 'embed', quality: 'Auto' }; }
+    /* Abyss player: the page holds an encrypted list, a public decrypt service (the one CloudStream uses) opens it */
+    if (/abyssplayer|short\.icu/i.test(host)) {
+      const au = embed.replace('https://short.icu', 'https://abyssplayer.com');
+      const AH = { Origin: 'https://playhydrax.com' };
+      try {
+        const pg = String((await BZ.get(au, { referer: 'https://playhydrax.com/', ua: UA, headers: AH })).body || '');
+        const dm = pg.match(/const\s+datas\s*=\s*"([^"]*)"/);
+        if (!dm) { log('abyss: no data block on the page (' + pg.length + ' chars)'); } else {
+          const r = await BZ.get('https://enc-dec.app/api/dec-abyss', { method: 'POST', body: JSON.stringify({ text: dm[1] }), ua: UA, headers: { 'Content-Type': 'application/json' } });
+          let j = {}; try { j = JSON.parse(String(r.body || '')); } catch (e) { /* not json */ }
+          const src = ((j.result && j.result.sources) || []).filter(x => x && x.status && x.url);
+          log('abyss decrypt -> ' + r.status + ', ' + src.length + ' sources');
+          if (src.length) {
+            return src.map(x => ({ name: label + ' [' + String(x.codec || x.type || 'auto').toUpperCase() + ']', url: x.url, type: /m3u8/i.test(x.url + (x.type || '')) ? 'hls' : 'mp4', quality: 'Auto', headers: { referer: 'https://playhydrax.com/', origin: 'https://playhydrax.com' } }));
+          }
+        }
+      } catch (e) { log('abyss: ' + e.message); }
+      return { name: label + ' (web)', url: embed, type: 'embed', quality: 'Auto' };
+    }
     /* AWSStream / Zephyrflick players: the last part of the link is a hash, ask the player for the video */
     const hm = embed.match(/\/(?:video|v|e|embed)\/([A-Za-z0-9_-]{6,})\/?(?:[?#].*)?$/) || embed.match(/\/([A-Za-z0-9_-]{8,})\/?(?:[?#].*)?$/);
     if (hm && !/megaplay|abyss|short\.icu|rapid-cloud/i.test(host)) {
@@ -96,7 +115,7 @@
   BZ.register({
     id: 'animesalt',
     name: 'Animesalt',
-    version: 2,
+    version: 3,
     base: DEF,
     test: 'naruto',
 
@@ -173,7 +192,7 @@
           } catch (e) { log('data= not readable: ' + e.message); }
         } else { add(src, 'Server ' + (i + 1)); }
       });
-      const out = (await Promise.all(jobs)).filter(Boolean);
+      const out = [].concat.apply([], (await Promise.all(jobs)).filter(Boolean));
       out.sort((a, b) => (a.type === 'embed') - (b.type === 'embed'));
       log('streams ready: ' + out.length + ' (' + out.filter(s => s.type !== 'embed').length + ' direct)');
       if (!out.length) { throw new Error('No player found. Search "log" in Animesalt and send the log.'); }
