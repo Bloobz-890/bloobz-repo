@@ -82,7 +82,18 @@
           const src = ((j.result && j.result.sources) || []).filter(x => x && x.status && x.url);
           log('abyss decrypt -> ' + r.status + ', ' + src.length + ' sources');
           if (src.length) {
-            return src.map(x => ({ name: label + ' [' + String(x.codec || x.type || 'auto').toUpperCase() + ']', url: x.url, type: /m3u8/i.test(x.url + (x.type || '')) ? 'hls' : 'mp4', quality: 'Auto', headers: { referer: 'https://playhydrax.com/', origin: 'https://playhydrax.com' } }));
+            /* like the CloudStream plugin: open each link once with the player referer and play the address it ends up at */
+            const outs = await Promise.all(src.map(async x => {
+              let u = x.url;
+              try {
+                const h = await BZ.get(x.url, { method: 'HEAD', referer: 'https://playhydrax.com/', ua: UA });
+                log('abyss link ' + String(x.type || '') + '/' + String(x.codec || '') + ' -> ' + h.status + (h.url && h.url !== x.url ? ' redirected to ' + String(h.url).replace(/^https?:\/\//, '').slice(0, 50) : ' same address'));
+                if (h.status >= 200 && h.status < 400 && h.url) { u = h.url; }
+              } catch (e) { log('abyss link: ' + e.message); }
+              const q = String(x.type || '').match(/\d{3,4}p/i);
+              return { name: label + (q ? ' ' + q[0] : '') + (x.codec ? ' [' + String(x.codec).toUpperCase() + ']' : ''), url: u, type: /\.m3u8/i.test(u) ? 'hls' : 'mp4', quality: q ? q[0] : 'Auto', headers: { referer: 'https://playhydrax.com/' } };
+            }));
+            return outs;
           }
         }
       } catch (e) { log('abyss: ' + e.message); }
@@ -115,7 +126,7 @@
   BZ.register({
     id: 'animesalt',
     name: 'Animesalt',
-    version: 3,
+    version: 4,
     base: DEF,
     test: 'naruto',
 
