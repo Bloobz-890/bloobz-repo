@@ -80,6 +80,43 @@
     return r;
   };
 
+  /* subtitles: from a list the player answered with, or from the SUBTITLES lines of its playlist */
+  const subList = j => {
+    const out = [];
+    if (!j || typeof j !== 'object') { return out; }
+    ['subtitles', 'subtitle', 'tracks', 'captions', 'subs'].forEach(k => {
+      const a = j[k]; if (!Array.isArray(a)) { return; }
+      a.forEach(x => {
+        if (!x || typeof x !== 'object') { return; }
+        const u = x.file || x.url || x.src || '';
+        if (!/^https?:/.test(u) || /thumb|sprite/i.test(String(x.kind || '') + u) || /\.(jpg|png|webp)(\?|$)/i.test(u)) { return; }
+        out.push({ lang: String(x.label || x.lang || x.language || x.name || 'Subtitle'), url: u });
+      });
+    });
+    return out;
+  };
+  const mediaSubs = async (m3u8, ref) => {
+    const out = [];
+    try {
+      const r = await phoneGet(m3u8, ref);
+      const lines = String(r.body || '').split(/\r?\n/).filter(l => /^#EXT-X-MEDIA:/.test(l) && /TYPE=SUBTITLES/.test(l)).slice(0, 12);
+      log('playlist subtitle lines: ' + lines.length + (lines[0] ? ' e.g. ' + lines[0].slice(0, 110) : ''));
+      await Promise.all(lines.map(async l => {
+        const nm = (l.match(/NAME="([^"]*)"/) || [])[1] || (l.match(/LANGUAGE="([^"]*)"/) || [])[1] || 'Subtitle';
+        const uri = (l.match(/URI="([^"]*)"/) || [])[1]; if (!uri) { return; }
+        let u; try { u = new URL(uri, m3u8).href; } catch (e) { return; }
+        if (/\.m3u8(\?|$)/i.test(u)) {
+          try {
+            const pl = String((await phoneGet(u, ref)).body || '').split(/\r?\n/).map(x => x.trim()).filter(x => x && x.charAt(0) !== '#');
+            if (pl[0]) { u = new URL(pl[0], u).href; }
+          } catch (e) { return; }
+        }
+        out.push({ lang: nm, url: u });
+      }));
+    } catch (e) { log('playlist subtitles: ' + e.message); }
+    return out;
+  };
+
   /* an embed page: look for a direct stream inside, otherwise hand the embed itself to the app */
   const resolve = async (embed, label) => {
     let host = '', origin = '';
@@ -125,10 +162,17 @@
       try {
         const r = await BZ.get(origin + '/player/index.php?data=' + hm[1] + '&do=getVideo', { method: 'POST', body: 'hash=' + encodeURIComponent(hm[1]) + '&r=' + encodeURIComponent(DEF), referer: embed, ua: UA, headers: { 'X-Requested-With': 'XMLHttpRequest', 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8', Origin: origin } });
         const t = String(r.body || '').replace(/\\\//g, '/');
-        let src = '';
-        try { const j = JSON.parse(t); src = j.videoSource || j.securedLink || ''; } catch (e) { const m = t.match(/https?:\/\/[^"'\s\\<>]+\.m3u8[^"'\s\\<>]*/); src = m ? m[0] : ''; }
+        let src = '', jj = null;
+        try { const j = JSON.parse(t); jj = j; src = j.videoSource || j.securedLink || ''; } catch (e) { const m = t.match(/https?:\/\/[^"'\s\\<>]+\.m3u8[^"'\s\\<>]*/); src = m ? m[0] : ''; }
         log('getVideo ' + host + ' -> ' + r.status + ', ' + t.length + ' chars, ' + (src ? 'stream found' : 'no stream: ' + t.slice(0, 80).replace(/\s+/g, ' ')));
-        if (src) { return { name: label, url: src, type: /\.mp4(\?|$)/.test(src) ? 'mp4' : 'hls', quality: 'Auto', headers: { referer: origin + '/', origin } }; }
+        if (src) {
+          const st = { name: label, url: src, type: /\.mp4(\?|$)/.test(src) ? 'mp4' : 'hls', quality: 'Auto', headers: { referer: origin + '/', origin } };
+          let subs = subList(jj);
+          log('answer keys: ' + (jj ? Object.keys(jj).join(',') : 'not json') + '; subtitles in answer: ' + subs.length);
+          if (!subs.length && st.type === 'hls') { subs = await mediaSubs(src, origin + '/'); }
+          if (subs.length) { st.subs = subs; log('subtitles found: ' + subs.map(x => x.lang).join(', ')); }
+          return st;
+        }
       } catch (e) { log('getVideo ' + host + ': ' + e.message); }
     } else { log('embed host ' + host + ' (no hash reader)'); }
     try {
@@ -146,7 +190,7 @@
   BZ.register({
     id: 'animesalt',
     name: 'Animesalt',
-    version: 6,
+    version: 7,
     base: DEF,
     test: 'naruto',
 
@@ -225,6 +269,8 @@
         } else { add(src, 'Server ' + (i + 1)); }
       });
       const out = [].concat.apply([], (await Promise.all(jobs)).filter(Boolean));
+      const withSubs = out.find(x => x.subs && x.subs.length);
+      if (withSubs) { out.forEach(x => { if (!x.subs || !x.subs.length) { x.subs = withSubs.subs; } }); log('subtitles shared with ' + out.filter(x => x.subs === withSubs.subs).length + ' servers'); }
       out.sort((a, b) => (a.type === 'embed') - (b.type === 'embed'));
       log('streams ready: ' + out.length + ' (' + out.filter(s => s.type !== 'embed').length + ' direct)');
       if (!out.length) { throw new Error('No player found. Search "log" in Animesalt and send the log.'); }
