@@ -82,17 +82,20 @@
           const src = ((j.result && j.result.sources) || []).filter(x => x && x.status && x.url);
           log('abyss decrypt -> ' + r.status + ', ' + src.length + ' sources');
           if (src.length) {
-            /* like the CloudStream plugin: open each link once with the player referer and play the address it ends up at */
-            const outs = await Promise.all(src.map(async x => {
-              let u = x.url;
-              try {
-                const h = await BZ.get(x.url, { method: 'HEAD', referer: 'https://playhydrax.com/', ua: UA });
-                log('abyss link ' + String(x.type || '') + '/' + String(x.codec || '') + ' -> ' + h.status + (h.url && h.url !== x.url ? ' redirected to ' + String(h.url).replace(/^https?:\/\//, '').slice(0, 50) : ' same address'));
-                if (h.status >= 200 && h.status < 400 && h.url) { u = h.url; }
-              } catch (e) { log('abyss link: ' + e.message); }
+            /* look at the first link once (the log shows what it is), then build every server from it */
+            let kind = '';
+            try {
+              const f = src[0].url;
+              const pr = await BZ.get(f, { referer: 'https://playhydrax.com/', ua: UA, headers: { Range: 'bytes=0-255' } });
+              const b = String(pr.body || '');
+              kind = /^\s*#EXTM3U/.test(b) ? 'hls' : (/ftyp/.test(b.slice(0, 64)) ? 'mp4' : '');
+              let shape = f; try { const fu = new URL(f); shape = fu.host + fu.pathname.slice(0, 40) + (fu.search ? ' +query' : ''); } catch (e) { /* keep raw */ }
+              log('abyss probe ' + shape + ' -> ' + pr.status + ', ' + b.length + ' chars, starts "' + b.slice(0, 20).replace(/[^\x20-\x7e]/g, '.') + '" => ' + (kind || 'unknown type'));
+            } catch (e) { log('abyss probe: ' + e.message); }
+            const outs = src.map(x => {
               const q = String(x.type || '').match(/\d{3,4}p/i);
-              return { name: label + (q ? ' ' + q[0] : '') + (x.codec ? ' [' + String(x.codec).toUpperCase() + ']' : ''), url: u, type: /\.m3u8/i.test(u) ? 'hls' : 'mp4', quality: q ? q[0] : 'Auto', headers: { referer: 'https://playhydrax.com/' } };
-            }));
+              return { name: label + (q ? ' ' + q[0] : '') + (x.codec ? ' [' + String(x.codec).toUpperCase() + ']' : ''), url: x.url, type: kind || (/\.m3u8/i.test(x.url) ? 'hls' : 'mp4'), quality: q ? q[0] : 'Auto', headers: { referer: 'https://playhydrax.com/' } };
+            });
             return outs;
           }
         }
@@ -126,7 +129,7 @@
   BZ.register({
     id: 'animesalt',
     name: 'Animesalt',
-    version: 4,
+    version: 5,
     base: DEF,
     test: 'naruto',
 
