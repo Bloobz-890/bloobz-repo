@@ -32,8 +32,14 @@
     if (CAT && Date.now() - CATT < 1800000) { return CAT; }
     const j = await getJ(API + '/data.json', 'data.json');
     const a = Array.isArray(j) ? j : (j.data || j.movies || []);
-    CAT = a.filter(x => x && x.movieKey && x.movieName); CATT = Date.now();
-    if (CAT[0]) { log('catalogue: ' + CAT.length + ' titles, fields: ' + Object.keys(CAT[0]).join(',')); }
+    /* the service writes the field names in lower case (moviekey), read them either way */
+    const norm = x => {
+      if (!x || typeof x !== 'object') { return null; }
+      const l = {}; Object.keys(x).forEach(k => { l[k.toLowerCase()] = x[k]; });
+      return { movieKey: l.moviekey, movieName: l.moviename, moviePoster: l.movieposter, movieBanner: l.moviebanner, movieDesc: l.moviedesc, movieDuration: l.movieduration, movieInfo: l.movieinfo, movieLink: l.movielink, movieType: l.movietype, movieYear: l.movieyear };
+    };
+    CAT = a.map(norm).filter(x => x && x.movieKey && x.movieName); CATT = Date.now();
+    log('catalogue: ' + CAT.length + ' of ' + a.length + ' entries readable' + (a[0] && typeof a[0] === 'object' ? ', fields: ' + Object.keys(a[0]).join(',') : ', first entry is ' + typeof a[0] + ', top level keys: ' + Object.keys(j || {}).slice(0, 8).join(',')));
     return CAT;
   };
   const isTv = it => /tv|series|show/i.test(String(it.movieType || '')) || /\d+\s+Season/i.test(String(it.movieDuration || ''));
@@ -70,7 +76,7 @@
   BZ.register({
     id: 'streamflix',
     name: 'StreamFlix',
-    version: 1,
+    version: 2,
     base: API,
     test: 'avatar',
 
