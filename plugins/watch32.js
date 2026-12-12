@@ -48,7 +48,7 @@
   BZ.register({
     id: 'watch32',
     name: 'Watch32',
-    version: 2,
+    version: 3,
     base: META,
     test: 'avatar',
 
@@ -99,12 +99,12 @@
       const tv = p[0] === 'tv', id = p[1], se = p[2], ep = p[3];
       /* web players that take a TMDB id, used when the scraper cannot be reached; they open in the web player, so they come last */
       const embeds = [
-        ['Web 1 (vidsrc.xyz)', tv ? 'https://vidsrc.xyz/embed/tv?tmdb=' + id + '&season=' + se + '&episode=' + ep : 'https://vidsrc.xyz/embed/movie?tmdb=' + id],
-        ['Web 2 (vidsrc.cc)', tv ? 'https://vidsrc.cc/v2/embed/tv/' + id + '/' + se + '/' + ep : 'https://vidsrc.cc/v2/embed/movie/' + id],
-        ['Web 3 (vidlink)', tv ? 'https://vidlink.pro/tv/' + id + '/' + se + '/' + ep : 'https://vidlink.pro/movie/' + id],
-        ['Web 4 (autoembed)', tv ? 'https://player.autoembed.cc/embed/tv/' + id + '/' + se + '/' + ep : 'https://player.autoembed.cc/embed/movie/' + id],
-        ['Web 5 (embed.su)', tv ? 'https://embed.su/embed/tv/' + id + '/' + se + '/' + ep : 'https://embed.su/embed/movie/' + id],
-        ['Web 6 (multiembed)', 'https://multiembed.mov/directstream.php?video_id=' + id + '&tmdb=1' + (tv ? '&s=' + se + '&e=' + ep : '')]
+        ['Vidlink (works)', tv ? 'https://vidlink.pro/tv/' + id + '/' + se + '/' + ep : 'https://vidlink.pro/movie/' + id],
+        ['Vidsrc (backup)', tv ? 'https://vidsrc.xyz/embed/tv?tmdb=' + id + '&season=' + se + '&episode=' + ep : 'https://vidsrc.xyz/embed/movie?tmdb=' + id],
+        ['Vidsrc 2 (backup)', tv ? 'https://vidsrc.cc/v2/embed/tv/' + id + '/' + se + '/' + ep : 'https://vidsrc.cc/v2/embed/movie/' + id],
+        ['Autoembed (backup)', tv ? 'https://player.autoembed.cc/embed/tv/' + id + '/' + se + '/' + ep : 'https://player.autoembed.cc/embed/movie/' + id],
+        ['Embed.su (backup)', tv ? 'https://embed.su/embed/tv/' + id + '/' + se + '/' + ep : 'https://embed.su/embed/movie/' + id],
+        ['Multiembed (backup)', 'https://multiembed.mov/directstream.php?video_id=' + id + '&tmdb=1' + (tv ? '&s=' + se + '&e=' + ep : '')]
       ].map(e => ({ name: e[0], url: e[1], type: 'embed', quality: 'Auto' }));
 
       /* ask from the phone and from the server at the same time, take whichever answers with a finished event */
