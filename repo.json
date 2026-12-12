@@ -141,11 +141,36 @@
       "name": "Watch32",
       "description": "Movies and TV (Cinemeta titles, CloudStream's scraper for streams). First version, needs a test. Search \"log\" to read its log",
       "lang": "en",
-      "version": 3,
+      "version": 4,
       "status": "beta",
       "url": "plugins/watch32.js",
       "category": [
         "movies"
+      ]
+    },
+    {
+      "id": "archive-movies",
+      "name": "Archive Movies",
+      "description": "Public-domain and freely downloadable movies from Internet Archive",
+      "lang": "en",
+      "version": 1,
+      "status": "beta",
+      "url": "plugins/archive-movies.js",
+      "category": [
+        "movies"
+      ]
+    },
+    {
+      "id": "cncverse",
+      "name": "CNC Verse",
+      "description": "Netflix, Prime Video and Hotstar mirrors (CNC Verse by NivinCNC)",
+      "lang": "en",
+      "version": 1,
+      "status": "beta",
+      "url": "plugins/cncverse.js",
+      "category": [
+        "movies",
+        "tv"
       ]
     }
   ]

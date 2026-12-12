@@ -48,7 +48,7 @@
   BZ.register({
     id: 'watch32',
     name: 'Watch32',
-    version: 3,
+    version: 4,
     base: META,
     test: 'avatar',
 
@@ -76,15 +76,15 @@
       const j = await getJ(META + '/meta/' + type + '/' + imdb + '.json', 'meta ' + imdb);
       const m = j.meta || {};
       const tmdb = m.moviedb_id || (m.moviedb && m.moviedb.id) || '';
-      log('details: ' + (m.name || imdb) + ', type ' + type + ', tmdb id ' + (tmdb || 'MISSING') + ', fields: ' + Object.keys(m).slice(0, 25).join(','));
-      if (!tmdb) { throw new Error('This title has no TMDB id. Search "log" in Watch32 and send the log.'); }
+      const fallbackId = tmdb || imdb;
+      log('details: ' + (m.name || imdb) + ', type ' + type + ', tmdb id ' + (tmdb || 'MISSING') + ', fallback ' + fallbackId + ', fields: ' + Object.keys(m).slice(0, 25).join(','));
       const out = { title: m.name || '', poster: m.poster || '', description: m.description || '', genres: (m.genres || []).slice(0, 6), episodes: [] };
-      if (type !== 'series') { out.episodes.push({ id: 'movie|' + tmdb, number: '1', title: m.name || 'Movie' }); return out; }
+      if (type !== 'series') { out.episodes.push({ id: 'movie|' + fallbackId, number: '1', title: m.name || 'Movie' }); return out; }
       const vids = (m.videos || []).filter(v => v && Number(v.season) > 0 && Number(v.episode) > 0);
       vids.sort((a, b) => (a.season - b.season) || (a.episode - b.episode));
       const seasons = {}; vids.forEach(v => { seasons[v.season] = 1; });
       const multi = Object.keys(seasons).length > 1;
-      vids.forEach(v => out.episodes.push({ id: 'tv|' + tmdb + '|' + v.season + '|' + v.episode, number: multi ? 'S' + v.season + 'E' + v.episode : String(v.episode), title: String(v.name || v.title || 'Episode ' + v.episode) }));
+      vids.forEach(v => out.episodes.push({ id: 'tv|' + fallbackId + '|' + v.season + '|' + v.episode, number: multi ? 'S' + v.season + 'E' + v.episode : String(v.episode), title: String(v.name || v.title || 'Episode ' + v.episode) }));
       log('episodes: ' + out.episodes.length + ' in ' + Object.keys(seasons).length + ' seasons');
       if (!out.episodes.length) { throw new Error('No episodes found. Search "log" in Watch32 and send the log.'); }
       return out;
@@ -92,7 +92,8 @@
 
     async streams(epId) {
       const p = epId.split('|');
-      let q = 'tmdbId=' + p[1] + '&type=' + (p[0] === 'tv' ? 'tv&season=' + p[2] + '&episode=' + p[3] : 'movie');
+      const isImdb = /^tt\d+$/.test(p[1] || '');
+      let q = (isImdb ? 'imdbId=' : 'tmdbId=') + p[1] + '&type=' + (p[0] === 'tv' ? 'tv&season=' + p[2] + '&episode=' + p[3] : 'movie');
       const h = { Origin: SCR, Referer: SCR + '/embed/?' + q, Accept: 'text/event-stream' };
       const url = SCR + '/scrape/source?id=vaplayer&' + q + '&fallback=false';
       log('asking the scraper: ' + q);
@@ -100,11 +101,11 @@
       /* web players that take a TMDB id, used when the scraper cannot be reached; they open in the web player, so they come last */
       const embeds = [
         ['Vidlink (works)', tv ? 'https://vidlink.pro/tv/' + id + '/' + se + '/' + ep : 'https://vidlink.pro/movie/' + id],
-        ['Vidsrc (backup)', tv ? 'https://vidsrc.xyz/embed/tv?tmdb=' + id + '&season=' + se + '&episode=' + ep : 'https://vidsrc.xyz/embed/movie?tmdb=' + id],
+        ['Vidsrc (backup)', tv ? 'https://vidsrc.xyz/embed/tv?' + (isImdb ? 'imdb=' : 'tmdb=') + id + '&season=' + se + '&episode=' + ep : 'https://vidsrc.xyz/embed/movie?' + (isImdb ? 'imdb=' : 'tmdb=') + id],
         ['Vidsrc 2 (backup)', tv ? 'https://vidsrc.cc/v2/embed/tv/' + id + '/' + se + '/' + ep : 'https://vidsrc.cc/v2/embed/movie/' + id],
         ['Autoembed (backup)', tv ? 'https://player.autoembed.cc/embed/tv/' + id + '/' + se + '/' + ep : 'https://player.autoembed.cc/embed/movie/' + id],
         ['Embed.su (backup)', tv ? 'https://embed.su/embed/tv/' + id + '/' + se + '/' + ep : 'https://embed.su/embed/movie/' + id],
-        ['Multiembed (backup)', 'https://multiembed.mov/directstream.php?video_id=' + id + '&tmdb=1' + (tv ? '&s=' + se + '&e=' + ep : '')]
+        ['Multiembed (backup)', 'https://multiembed.mov/directstream.php?video_id=' + id + (isImdb ? '&imdb=1' : '&tmdb=1') + (tv ? '&s=' + se + '&e=' + ep : '')]
       ].map(e => ({ name: e[0], url: e[1], type: 'embed', quality: 'Auto' }));
 
       /* ask from the phone and from the server at the same time, take whichever answers with a finished event */
