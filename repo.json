@@ -141,7 +141,7 @@
       "name": "Watch32",
       "description": "Movies and TV (Cinemeta titles, CloudStream's scraper for streams). First version, needs a test. Search \"log\" to read its log",
       "lang": "en",
-      "version": 1,
+      "version": 2,
       "status": "beta",
       "url": "plugins/watch32.js",
       "category": [
