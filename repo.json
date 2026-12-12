@@ -129,7 +129,7 @@
       "name": "StreamFlix",
       "description": "Movies and TV in many languages (api.streamflix.app). Search \"log\" to read its log",
       "lang": "en",
-      "version": 3,
+      "version": 4,
       "status": "beta",
       "url": "plugins/streamflix.js",
       "category": [

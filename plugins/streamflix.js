@@ -55,6 +55,7 @@
         const r = await BZ.get(API + '/config/config-streamflixapp.json', { referer: API + '/', ua: UA, headers: { Accept: 'application/json, text/plain, */*' } });
         let body = String(r.body || '').replace(/^﻿/, '').trim();
         log('config try ' + t + ' -> ' + r.status + ', ' + body.length + ' chars');
+        log('config text: ' + body.slice(0, 700));
         const a = body.indexOf('{'), z = body.lastIndexOf('}');
         if (a >= 0 && z > a) { body = body.slice(a, z + 1); }
         const j = JSON.parse(body);
@@ -72,7 +73,7 @@
 
   /* episode lists: the CloudStream plugin asks the Firebase realtime database over a websocket, the plain web address answers 401 */
   const wsSeasons = (key, seasons) => new Promise(resolve => {
-    const out = {}; let ws = null, done = false, s = 1, rid = 1, pend = null, want = 0;
+    const out = {}; let ws = null, done = false, s = 1, rid = 1, pend = null, want = 0, frames = 0;
     const fin = why => { if (done) { return; } done = true; clearTimeout(tm); try { ws && ws.close(); } catch (e) { /* ignore */ } log('websocket finished: ' + why + ', seasons with data ' + Object.keys(out).length); resolve(out); };
     const tm = setTimeout(() => fin('timeout'), 25000);
     const ask = () => { rid++; ws.send(JSON.stringify({ t: 'd', d: { r: rid, a: 'q', b: { p: 'Data/' + key + '/seasons/' + s + '/episodes', h: '' } } })); };
@@ -96,6 +97,7 @@
       ws.onclose = () => fin('closed');
       ws.onmessage = ev => {
         const txt = String(ev.data || '');
+        if (++frames <= 4) { log('frame ' + frames + ': ' + txt.slice(0, 160)); }
         if (pend) { pend.push(txt); if (pend.length >= want) { const all = pend.join(''); pend = null; try { handle(JSON.parse(all)); } catch (e) { log('bad frame: ' + e.message); } } return; }
         if (/^\d+$/.test(txt)) { want = parseInt(txt, 10); pend = []; return; }
         try { handle(JSON.parse(txt)); } catch (e) { log('bad frame: ' + e.message); }
@@ -107,18 +109,18 @@
     let r = { status: 0, body: '' };
     if (typeof BZ.nat === 'function') {
       try {
-        const to = new Promise(res => setTimeout(() => res({ status: 0, body: '' }), 8000));
+        const to = new Promise(res => setTimeout(() => res({ status: 0, body: 'phone request timed out after 15 s' }), 15000));
         r = (await Promise.race([BZ.nat(url, { method: 'GET', headers: Object.assign({ referer: API + '/' }, extra || {}), ua: UA }), to])) || r;
-      } catch (e) { /* fall back */ }
+      } catch (e) { r = { status: 0, body: String(e && e.message || e) }; }
       if (r.status) { return r; }
     }
-    try { return await BZ.get(url, { referer: API + '/', ua: UA, headers: extra || {} }); } catch (e) { return { status: -1, body: String(e && e.message || e) }; }
+    try { const r2 = await BZ.get(url, { referer: API + '/', ua: UA, headers: extra || {} }); r2.note = 'phone gave nothing' + (r.body ? ' (' + String(r.body).slice(0, 60) + ')' : ''); return r2; } catch (e) { return { status: -1, body: String(e && e.message || e), note: 'phone gave nothing' + (r.body ? ' (' + String(r.body).slice(0, 60) + ')' : '') }; }
   };
 
   BZ.register({
     id: 'streamflix',
     name: 'StreamFlix',
-    version: 3,
+    version: 4,
     base: API,
     test: 'avatar',
 
@@ -191,7 +193,7 @@
       const checked = await Promise.all(list.map(async b => {
         const url = b.url + path;
         const r = await phoneGet(url, { Range: 'bytes=0-1' });
-        log('server ' + b.name + ' (' + b.url.replace(/^https?:\/\//, '').slice(0, 30) + ') -> ' + r.status);
+        log('server ' + b.name + ' (' + b.url.replace(/^https?:\/\//, '').slice(0, 40) + ') -> ' + r.status + (r.note ? ', ' + r.note : '') + (r.status >= 400 || r.status <= 0 ? ', body: ' + String(r.body || '').slice(0, 80) : ''));
         return { name: b.name, url, type: 'mp4', quality: 'Auto', headers: { referer: API + '/', ua: UA }, ok: r.status === 200 || r.status === 206 };
       }));
       const good = checked.filter(x => x.ok), rest = checked.filter(x => !x.ok);
