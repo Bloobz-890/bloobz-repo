@@ -1,7 +1,7 @@
 /* Watch32 plugin for BlooBZ: movies and TV.
    Written from the logic of the CloudStream Watch32 provider by CNC Verse (NivinCNC, GPL-3.0).
    Titles come from the free Cinemeta catalogue (no key). Streams come from the scraper service the CloudStream plugin uses.
-   First version, not tested against the live services: it writes what it sees to a log, read it by searching "log" inside Watch32. */
+   It writes what it sees to a log, read it by searching "log" inside Watch32. */
 (() => {
   const META = 'https://v3-cinemeta.strem.io';
   const SCR = 'https://providers.peestream.in';
@@ -48,7 +48,7 @@
   BZ.register({
     id: 'watch32',
     name: 'Watch32',
-    version: 1,
+    version: 2,
     base: META,
     test: 'avatar',
 
@@ -96,28 +96,49 @@
       const h = { Origin: SCR, Referer: SCR + '/embed/?' + q, Accept: 'text/event-stream' };
       const url = SCR + '/scrape/source?id=vaplayer&' + q + '&fallback=false';
       log('asking the scraper: ' + q);
-      let r = { status: 0, body: '' };
-      if (typeof BZ.nat === 'function') {
-        try { const to = new Promise(res => setTimeout(() => res({ status: 0, body: '' }), 60000)); r = (await Promise.race([BZ.nat(url, { method: 'GET', headers: h, ua: UA }), to])) || r; } catch (e) { r = { status: 0, body: '' }; }
-        log('phone request -> ' + r.status + ', ' + String(r.body || '').length + ' chars');
-      }
-      if (!r.status) { try { r = await BZ.get(url, { ua: UA, headers: h }); log('server request -> ' + r.status + ', ' + String(r.body || '').length + ' chars'); } catch (e) { log('server request: ' + e.message); } }
-      const body = String(r.body || '');
-      const m = body.match(/event:\s*completed\s*\r?\n\s*data:\s*(.*)/);
-      if (!m) { log('no "completed" event, answer starts: ' + body.slice(0, 300).replace(/\s+/g, ' ')); throw new Error('The scraper gave no stream. Search "log" in Watch32 and send the log.'); }
-      let d; try { d = JSON.parse(m[1]); } catch (e) { log('completed data is not JSON: ' + m[1].slice(0, 200)); throw new Error('The scraper answer could not be read.'); }
-      const list = d.stream || [];
-      log('streams in answer: ' + list.length + ', keys: ' + Object.keys(list[0] || {}).join(','));
-      const out = [];
-      list.forEach((s, n) => {
-        if (!s || !s.playlist) { return; }
-        const u = unproxy(s.playlist);
-        const subs = (s.captions || []).map(c => ({ lang: c.language || c.lang || 'Unknown', url: c.url })).filter(c => c.url);
-        out.push({ name: 'Server ' + (n + 1), url: u.url, type: 'hls', quality: 'Auto', headers: hdr(u.headers), subs });
+      const tv = p[0] === 'tv', id = p[1], se = p[2], ep = p[3];
+      /* web players that take a TMDB id, used when the scraper cannot be reached; they open in the web player, so they come last */
+      const embeds = [
+        ['Web 1 (vidsrc.xyz)', tv ? 'https://vidsrc.xyz/embed/tv?tmdb=' + id + '&season=' + se + '&episode=' + ep : 'https://vidsrc.xyz/embed/movie?tmdb=' + id],
+        ['Web 2 (vidsrc.cc)', tv ? 'https://vidsrc.cc/v2/embed/tv/' + id + '/' + se + '/' + ep : 'https://vidsrc.cc/v2/embed/movie/' + id],
+        ['Web 3 (vidlink)', tv ? 'https://vidlink.pro/tv/' + id + '/' + se + '/' + ep : 'https://vidlink.pro/movie/' + id],
+        ['Web 4 (autoembed)', tv ? 'https://player.autoembed.cc/embed/tv/' + id + '/' + se + '/' + ep : 'https://player.autoembed.cc/embed/movie/' + id],
+        ['Web 5 (embed.su)', tv ? 'https://embed.su/embed/tv/' + id + '/' + se + '/' + ep : 'https://embed.su/embed/movie/' + id],
+        ['Web 6 (multiembed)', 'https://multiembed.mov/directstream.php?video_id=' + id + '&tmdb=1' + (tv ? '&s=' + se + '&e=' + ep : '')]
+      ].map(e => ({ name: e[0], url: e[1], type: 'embed', quality: 'Auto' }));
+
+      /* ask from the phone and from the server at the same time, take whichever answers with a finished event */
+      const done = body => /event:\s*completed\s*\r?\n\s*data:/.test(String(body || ''));
+      const viaPhone = async () => {
+        if (typeof BZ.nat !== 'function') { return { status: 0, body: '' }; }
+        try { const to = new Promise(res => setTimeout(() => res({ status: 0, body: '' }), 20000)); const r = (await Promise.race([BZ.nat(url, { method: 'GET', headers: h, ua: UA }), to])) || { status: 0, body: '' }; log('phone request -> ' + r.status + ', ' + String(r.body || '').length + ' chars'); return r; } catch (e) { log('phone request: ' + e.message); return { status: 0, body: '' }; }
+      };
+      const viaServer = async () => {
+        try { const r = await BZ.get(url, { ua: UA, headers: h }); log('server request -> ' + r.status + ', ' + String(r.body || '').length + ' chars'); return r; } catch (e) { log('server request: ' + e.message); return { status: 0, body: '' }; }
+      };
+      const first = await new Promise(resolve => {
+        let n = 0; const fin = r => { if (done(r.body)) { resolve(r); } else if (++n === 2) { resolve(r); } };
+        viaPhone().then(fin); viaServer().then(fin);
       });
-      log('streams ready: ' + out.length + (out[0] ? ', first ' + out[0].url.slice(0, 80) : ''));
-      if (!out.length) { throw new Error('The scraper found no stream for this title.'); }
-      return out;
+      const body = String(first.body || '');
+      const out = [];
+      const m = body.match(/event:\s*completed\s*\r?\n\s*data:\s*(.*)/);
+      if (m) {
+        try {
+          const d = JSON.parse(m[1]);
+          const list = d.stream || [];
+          log('streams in answer: ' + list.length + ', keys: ' + Object.keys(list[0] || {}).join(','));
+          list.forEach((s, n) => {
+            if (!s || !s.playlist) { return; }
+            const u = unproxy(s.playlist);
+            const subs = (s.captions || []).map(c => ({ lang: c.language || c.lang || 'Unknown', url: c.url })).filter(c => c.url);
+            out.push({ name: 'Server ' + (n + 1), url: u.url, type: 'hls', quality: 'Auto', headers: hdr(u.headers), subs });
+          });
+        } catch (e) { log('completed data could not be read: ' + e.message); }
+      } else { log('scraper gave no stream, answer starts: ' + body.slice(0, 120).replace(/\s+/g, ' ')); }
+      const all = out.concat(embeds);
+      log('streams ready: ' + out.length + ' native, ' + embeds.length + ' web');
+      return all;
     }
   });
 })();
