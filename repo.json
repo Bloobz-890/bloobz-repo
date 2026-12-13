@@ -165,7 +165,7 @@
       "name": "CNC Verse",
       "description": "Netflix, Prime Video and Hotstar mirrors (CNC Verse by NivinCNC)",
       "lang": "en",
-      "version": 1,
+      "version": 2,
       "status": "beta",
       "url": "plugins/cncverse.js",
       "category": [
