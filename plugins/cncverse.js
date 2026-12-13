@@ -42,7 +42,10 @@
 
   const getJson = async (url, opts) => {
     opts = opts || {};
-    const r = await BZ.get(url, Object.assign({ ua: UA, referer: DEF + '/', cookie: 'hd=on', headers: { 'X-Requested-With': 'XMLHttpRequest' } }, opts));
+    const request = Object.assign({ ua: UA, referer: DEF + '/', cookie: 'hd=on', headers: {} }, opts);
+    request.headers = Object.assign({ 'X-Requested-With': 'XMLHttpRequest' }, request.headers || {});
+    if (request.cookie) { request.headers.Cookie = request.cookie; }
+    const r = await BZ.get(url, request);
     BZ.log('CNC Verse ' + r.status + ' ' + url.replace(DEF, '') + ' (' + String(r.body || '').length + ' chars)');
     if (r.status < 200 || r.status >= 300) { throw new Error('CNC Verse answered ' + r.status); }
     try { return BZ.json(r.body); } catch (e) { throw new Error('CNC Verse returned a non-JSON response'); }
@@ -70,7 +73,7 @@
   BZ.register({
     id: 'cncverse',
     name: 'CNC Verse',
-    version: 1,
+    version: 2,
     base: DEF,
     test: 'avatar',
 
@@ -84,7 +87,8 @@
 
     async home() {
       const code = ott();
-      const r = await BZ.get(DEF + '/mobile/home?app=1', { ua: UA, referer: DEF + '/home', cookie: 'ott=' + code + '; hd=on', headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+      const cookie = 'ott=' + code + '; hd=on';
+      const r = await BZ.get(DEF + '/mobile/home?app=1', { ua: UA, referer: DEF + '/home', cookie, headers: { 'X-Requested-With': 'XMLHttpRequest', Cookie: cookie } });
       if (r.status < 200 || r.status >= 300) { throw new Error('CNC Verse answered ' + r.status); }
       const doc = BZ.html(r.body);
       const rows = [], seen = {};
@@ -141,14 +145,17 @@
         referer: base + '/',
         headers: {
           'Cache-Control': 'no-cache',
+          Pragma: 'no-cache',
+          Expires: '0',
           'X-Requested-With': 'NetmirrorNewTV v1.0',
           'Usertoken': '',
           'Ott': code,
+          Cookie: 'hd=on',
           Accept: 'application/json, text/plain, */*'
         }
       });
       if (j.status !== 'ok' || !j.video_link) { throw new Error('CNC Verse returned no stream for this title'); }
-      return [{ name: OTT[code].name, url: j.video_link, type: 'hls', quality: 'Auto', headers: { referer: j.referer || base + '/', cookie: 'hd=on' } }];
+      return [{ name: OTT[code].name, url: j.video_link, type: 'hls', quality: 'Auto', cookie: 'hd=on', headers: { referer: j.referer || base + '/' } }];
     }
   });
 })();
