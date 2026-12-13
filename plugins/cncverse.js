@@ -188,12 +188,13 @@
             Accept: 'application/json, text/plain, */*'
           }
         });
-        if (j.status !== 'ok' || !j.video_link) {
-          log('Player API returned status=' + String(j.status || 'missing') + ', video_link=' + (j.video_link ? 'present' : 'missing'));
+        const streamUrl = String(j.video_link || '').trim();
+        if (!/^https?:\/\//i.test(streamUrl)) {
+          log('Player API returned status=' + String(j.status || 'missing') + ', valid video_link=missing');
           throw new Error('CNC Verse returned no stream for this title');
         }
-        log('Player API returned a stream URL');
-        return [{ name: OTT[code].name, url: j.video_link, type: 'hls', quality: 'Auto', cookie: 'hd=on', headers: { referer: j.referer || base + '/' } }];
+        log('Player API returned status=' + String(j.status || 'missing') + ' with a valid stream URL');
+        return [{ name: OTT[code].name, url: streamUrl, type: 'hls', quality: 'Auto', cookie: 'hd=on', headers: { referer: j.referer || base + '/' } }];
       } catch (e) {
         log('Stream resolution failed: ' + e.message);
         throw e;
