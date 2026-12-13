@@ -159,6 +159,18 @@
       "category": [
         "movies"
       ]
+    },
+    {
+      "id": "animekhor",
+      "name": "Animekhor",
+      "description": "Donghua (Chinese anime), SUB (animekhor.org). First version, needs a test",
+      "lang": "en",
+      "version": 1,
+      "status": "beta",
+      "url": "plugins/animekhor.js",
+      "category": [
+        "donghua"
+      ]
     }
   ]
 }
