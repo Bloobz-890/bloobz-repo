@@ -165,7 +165,7 @@
       "name": "CNC Verse",
       "description": "Netflix, Prime Video and Hotstar mirrors; search \"log\" for diagnostics",
       "lang": "en",
-      "version": 3,
+      "version": 4,
       "status": "beta",
       "url": "plugins/cncverse.js",
       "category": [
