@@ -159,19 +159,6 @@
       "category": [
         "movies"
       ]
-    },
-    {
-      "id": "cncverse",
-      "name": "CNC Verse",
-      "description": "Netflix, Prime Video and Hotstar mirrors; search \"log\" for diagnostics",
-      "lang": "en",
-      "version": 4,
-      "status": "beta",
-      "url": "plugins/cncverse.js",
-      "category": [
-        "movies",
-        "tv"
-      ]
     }
   ]
 }
