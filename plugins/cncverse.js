@@ -23,6 +23,25 @@
     'aHR0cHM6Ly9tb2JpZGV0ZWN0cy50b3A=','aHR0cHM6Ly9tb2JpZGV0ZWN0cy54eXo='
   ];
   let apiBase = '';
+  const LOG_KEY = 'bz_cncverse_log';
+
+  const log = message => {
+    const text = String(message);
+    try { BZ.log(text); } catch (e) { /* plugin log may be unavailable */ }
+    try {
+      let entries = JSON.parse(localStorage.getItem(LOG_KEY) || '[]');
+      if (!Array.isArray(entries)) { entries = []; }
+      entries.push(new Date().toISOString().slice(11, 19) + ' ' + text);
+      if (entries.length > 100) { entries = entries.slice(-100); }
+      localStorage.setItem(LOG_KEY, JSON.stringify(entries));
+    } catch (e) { /* storage may be unavailable */ }
+  };
+  const readLog = () => {
+    try {
+      const entries = JSON.parse(localStorage.getItem(LOG_KEY) || '[]');
+      return Array.isArray(entries) && entries.length ? '(newest first)\n' + entries.slice().reverse().join('\n') : '';
+    } catch (e) { return ''; }
+  };
 
   const ott = () => {
     try {
@@ -46,9 +65,12 @@
     request.headers = Object.assign({ 'X-Requested-With': 'XMLHttpRequest' }, request.headers || {});
     if (request.cookie) { request.headers.Cookie = request.cookie; }
     const r = await BZ.get(url, request);
-    BZ.log('CNC Verse ' + r.status + ' ' + url.replace(DEF, '') + ' (' + String(r.body || '').length + ' chars)');
+    log('Request ' + r.status + ' ' + url.replace(DEF, '') + ' (' + String(r.body || '').length + ' chars)');
     if (r.status < 200 || r.status >= 300) { throw new Error('CNC Verse answered ' + r.status); }
-    try { return BZ.json(r.body); } catch (e) { throw new Error('CNC Verse returned a non-JSON response'); }
+    try { return BZ.json(r.body); } catch (e) {
+      log('Could not parse JSON from ' + url.replace(DEF, '') + ': ' + String(r.body || '').replace(/\s+/g, ' ').slice(0, 160));
+      throw new Error('CNC Verse returned a non-JSON response');
+    }
   };
 
   const resolveApi = async () => {
@@ -62,11 +84,16 @@
           const j = BZ.json(r.body);
           if (j.token_hash) {
             apiBase = dec(j.token_hash).replace(/\/+$/, '');
-            return apiBase;
+            if (/^https?:\/\//.test(apiBase)) {
+              log('Stream API resolved via ' + base);
+              return apiBase;
+            }
           }
         }
-      } catch (e) { /* try next domain */ }
+        log('Stream API discovery via ' + base + ' returned ' + r.status + ' or no valid token');
+      } catch (e) { log('Stream API discovery via ' + base + ': ' + e.message); }
     }
+    log('Stream API discovery failed for all configured domains');
     throw new Error('Could not resolve the CNC Verse stream API');
   };
 
@@ -107,6 +134,7 @@
     },
 
     async search(q) {
+      if (String(q || '').trim().toLowerCase() === 'log') { return [{ id: 'log', title: 'CNC Verse log', poster: '', badge: 'LOG' }]; }
       if (!String(q || '').trim()) { return []; }
       const code = ott();
       const path = code === 'pv' ? '/mobile/pv/search.php' : (code === 'hs' ? '/mobile/hs/search.php' : '/mobile/search.php');
@@ -115,6 +143,9 @@
     },
 
     async details(id) {
+      if (id === 'log') {
+        return { title: 'CNC Verse log', poster: '', description: readLog() || 'The log is empty. Retry an episode, then search "log" in CNC Verse again.', genres: [], episodes: [] };
+      }
       const code = ott();
       const path = code === 'pv' ? '/mobile/pv/post.php' : (code === 'hs' ? '/mobile/hs/post.php' : '/mobile/post.php');
       const j = await getJson(DEF + path + '?id=' + encodeURIComponent(id) + '&t=' + unix(), { cookie: 'ott=' + code + '; hd=on', referer: DEF + '/home' });
@@ -139,23 +170,34 @@
       const p = String(epId).split('|');
       const code = OTT[p[0]] ? p[0] : ott();
       const id = p.length > 1 ? p[1] : p[0];
-      const base = await resolveApi();
-      const j = await getJson(base + '/newtv/player.php?id=' + encodeURIComponent(id), {
-        cookie: 'hd=on',
-        referer: base + '/',
-        headers: {
-          'Cache-Control': 'no-cache',
-          Pragma: 'no-cache',
-          Expires: '0',
-          'X-Requested-With': 'NetmirrorNewTV v1.0',
-          'Usertoken': '',
-          'Ott': code,
-          Cookie: 'hd=on',
-          Accept: 'application/json, text/plain, */*'
+      log('Resolving ' + OTT[code].name + ' stream for episode ' + id);
+      try {
+        const base = await resolveApi();
+        const j = await getJson(base + '/newtv/player.php?id=' + encodeURIComponent(id), {
+          cookie: 'hd=on',
+          referer: base + '/',
+          ua: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:136.0) Gecko/20100101 Firefox/136.0 /OS.GatuNewTV v1.0',
+          headers: {
+            'Cache-Control': 'no-cache, no-store, must-revalidate',
+            Pragma: 'no-cache',
+            Expires: '0',
+            'X-Requested-With': 'NetmirrorNewTV v1.0',
+            'Usertoken': '',
+            'Ott': code,
+            Cookie: 'hd=on',
+            Accept: 'application/json, text/plain, */*'
+          }
+        });
+        if (j.status !== 'ok' || !j.video_link) {
+          log('Player API returned status=' + String(j.status || 'missing') + ', video_link=' + (j.video_link ? 'present' : 'missing'));
+          throw new Error('CNC Verse returned no stream for this title');
         }
-      });
-      if (j.status !== 'ok' || !j.video_link) { throw new Error('CNC Verse returned no stream for this title'); }
-      return [{ name: OTT[code].name, url: j.video_link, type: 'hls', quality: 'Auto', cookie: 'hd=on', headers: { referer: j.referer || base + '/' } }];
+        log('Player API returned a stream URL');
+        return [{ name: OTT[code].name, url: j.video_link, type: 'hls', quality: 'Auto', cookie: 'hd=on', headers: { referer: j.referer || base + '/' } }];
+      } catch (e) {
+        log('Stream resolution failed: ' + e.message);
+        throw e;
+      }
     }
   });
 })();
