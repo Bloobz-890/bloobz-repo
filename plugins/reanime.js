@@ -5,6 +5,19 @@
   const unesc = s => String(s || '').replace(/\\u0026/g, '&').replace(/\\u002F/g, '/').replace(/\\\//g, '/').replace(/&amp;/g, '&');
   const text = el => String((el && el.textContent) || '').replace(/\s+/g, ' ').trim();
   const abs = u => { u = unesc(u).trim(); if (!u) { return ''; } return BZ.abs(u, BASE + '/'); };
+  const directMedia = (body, page) => {
+    const source = unesc(body).replace(/&amp;/g, '&');
+    const re = /((?:https?:)?\/\/[^"'<>\\\s`]+?\.(?:m3u8|mp4)(?:\?[^"'<>\\\s`]*)?|\/[^"'<>\\\s`]*?\.(?:m3u8|mp4)(?:\?[^"'<>\\\s`]*)?)/gi;
+    const out = [], seen = {};
+    let m;
+    while ((m = re.exec(source))) {
+      const url = BZ.abs(m[1].replace(/[),;]+$/, ''), page);
+      if (!url || seen[url]) { continue; }
+      seen[url] = 1;
+      out.push({ url, type: /\.m3u8(?:[?#]|$)/i.test(url) ? 'hls' : 'mp4' });
+    }
+    return out;
+  };
   const mediaIds = body => {
     const source = unesc(String(body || '')).replace(/&quot;/g, '"').replace(/&#0?39;/g, "'");
     const anilist = source.match(/\/bx(\d+)-/) || source.match(/["']?anilist(?:_id|Id)["']?\s*[:=]\s*["']?(\d+)/i);
@@ -20,7 +33,7 @@
   BZ.register({
     id: 'reanime',
     name: 'ReAnime',
-    version: 2,
+    version: 3,
     base: BASE,
 
     async api(path, extra) {
@@ -254,20 +267,35 @@
         seen[link] = 1;
         const name = server.serverName || server.name || 'Server';
 
+        let media = [];
+        let origin = '';
         try {
-          const r = await BZ.get(link, { referer: BASE + '/', origin: 'https://flixcloud.cc', ua: UA });
-          const body = unesc(r.body || '');
-          const direct = body.match(/https?:\/\/[^"'<>\\\s]+\.m3u8(?:\?[^"'<>\\\s]*)?/i);
-          const mp4 = body.match(/https?:\/\/[^"'<>\\\s]+\.mp4(?:\?[^"'<>\\\s]*)?/i);
-          if (direct) {
-            out.push({ name, url: direct[0], type: 'hls', quality: 'Auto', headers: { referer: 'https://flixcloud.cc/', origin: 'https://flixcloud.cc', ua: UA } });
-            continue;
-          }
-          if (mp4) {
-            out.push({ name, url: mp4[0], type: 'mp4', quality: 'Auto', headers: { referer: 'https://flixcloud.cc/', origin: 'https://flixcloud.cc', ua: UA } });
-            continue;
+          const parsed = new URL(link);
+          if (/^https?:$/.test(parsed.protocol)) { origin = parsed.origin; }
+        } catch (e) { /* invalid links use the web fallback */ }
+        if (origin && typeof BZ.nat === 'function') {
+          try {
+            const timeout = new Promise(resolve => setTimeout(() => resolve({ status: 0, body: '' }), 10000));
+            const r = await Promise.race([BZ.nat(link, { method: 'GET', headers: { referer: BASE + '/', origin }, ua: UA }), timeout]);
+            if (r && r.status >= 200 && r.status < 300) { media = directMedia(r.body || '', link); }
+          } catch (e) { BZ.log('ReAnime ' + name + ' phone request: ' + e.message); }
+        }
+        try {
+          if (!media.length) {
+            const r = await BZ.get(link, { referer: BASE + '/', origin, ua: UA });
+            media = directMedia(r.body || '', link);
           }
         } catch (e) { BZ.log('ReAnime ' + name + ': ' + e.message); }
+        if (media.length) {
+          media.forEach((source, i) => out.push({
+            name: name + (media.length > 1 ? ' ' + (i + 1) : ''),
+            url: source.url,
+            type: source.type,
+            quality: 'Auto',
+            headers: { referer: origin + '/', origin, ua: UA }
+          }));
+          continue;
+        }
         out.push({ name: name + ' (web)', url: link, type: 'embed', quality: 'Auto' });
       }
       if (!out.length) {
