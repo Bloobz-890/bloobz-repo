@@ -61,8 +61,24 @@
     if (!j.components) { throw new Error('livewire error: ' + String(r.body || '').slice(0, 120)); }
     return j;
   };
-  const init = async () => {
-    if (W.ready) { return; }
+  let initP = null;
+  const init = () => {
+    if (W.ready) { return Promise.resolve(); }
+    if (!initP) { initP = init1().then(() => { initP = null; }, e => { initP = null; throw e; }); }
+    return initP;
+  };
+  /* wire on the main /anime state; if the site says the token is wrong (another page changed the cookie) start a fresh session and try once more */
+  const wireW = async (updates, calls) => {
+    await init();
+    try { return await wire(W, updates, calls, BASE + '/anime'); } catch (e) {
+      if (!/csrf|419|mismatch|expired/i.test(e.message)) { throw e; }
+      log('token rejected, starting a new session');
+      W.ready = false; Object.keys(jar).forEach(k => { delete jar[k]; });
+      await init();
+      return await wire(W, updates, calls, BASE + '/anime');
+    }
+  };
+  const init1 = async () => {
     const r = await req(BASE + '/anime'); eat(r.headers);
     const st = pageState(String(r.body || ''));
     log('anime page -> ' + r.status + ', csrf ' + (st.token ? 'yes' : 'NO') + ', snapshot ' + st.snap.length + ' chars, cookies ' + Object.keys(jar).join(','));
@@ -85,17 +101,16 @@
   BZ.register({
     id: 'anizone',
     name: 'AniZone',
-    version: 2,
+    version: 3,
     base: BASE,
     test: 'naruto',
 
     async home() {
-      await init();
       const defs = [['Latest TV Series', '2'], ['Latest Movies', '4'], ['Latest Web', '6']];
       const rows = [];
       for (const d of defs) {
         try {
-          const j = await wire(W, { type: d[1], search: '' }, [], BASE + '/anime');
+          const j = await wireW({ type: d[1], search: '' }, []);
           W.snap = j.components[0].snapshot || W.snap;
           const it = items(j);
           log('home ' + d[0] + ': ' + it.list.length + ' items' + (it.list[0] ? ', fields: ' + Object.keys(it.list[0]).join(',') : ''));
@@ -108,8 +123,7 @@
     async search(qy, page) {
       if (String(qy).trim().toLowerCase() === 'log') { return [{ id: 'log', title: 'AniZone log', poster: '', badge: 'LOG' }]; }
       if (page && page > 1) { return []; }
-      await init();
-      const j = await wire(W, { search: String(qy), type: '0' }, [], BASE + '/anime');
+      const j = await wireW({ search: String(qy), type: '0' }, []);
       const it = items(j);
       log('search "' + qy + '": ' + it.list.length + ' results');
       return it.list.filter(x => x.slug).map(card);
