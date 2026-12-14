@@ -177,7 +177,7 @@
       "name": "AniZone",
       "description": "Anime with English subtitles (anizone.to). First version, needs a test. Search \"log\" to read its log",
       "lang": "en",
-      "version": 1,
+      "version": 2,
       "status": "beta",
       "url": "plugins/anizone.js",
       "category": [

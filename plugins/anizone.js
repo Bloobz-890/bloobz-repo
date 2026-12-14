@@ -85,7 +85,7 @@
   BZ.register({
     id: 'anizone',
     name: 'AniZone',
-    version: 1,
+    version: 2,
     base: BASE,
     test: 'naruto',
 
@@ -117,6 +117,7 @@
 
     async details(id) {
       if (id === 'log') { return { title: 'AniZone log', poster: '', description: readLog() || 'The log is empty. Open Home, a search or a title, then search "log" again.', genres: [], episodes: [] }; }
+      id = '/' + String(id).replace(/^https?:\/\/[^/]+/, '').replace(/\/{2,}/g, '/').replace(/^\//, '');
       const url = BASE + id;
       const r = await req(url);
       const body = String(r.body || '');
@@ -154,6 +155,7 @@
     },
 
     async streams(epId) {
+      epId = '/' + String(epId).replace(/^https?:\/\/[^/]+/, '').replace(/\/{2,}/g, '/').replace(/^\//, '');
       const r = await req(BASE + epId);
       const body = String(r.body || '');
       log('episode page ' + epId + ' -> ' + r.status + ', ' + body.length + ' chars');
