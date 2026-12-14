@@ -201,7 +201,7 @@
       "name": "ReAnime",
       "description": "Anime from ReAnime with sub and dub servers (reanime.to)",
       "lang": "en",
-      "version": 1,
+      "version": 2,
       "status": "beta",
       "url": "plugins/reanime.js",
       "category": [

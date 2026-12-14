@@ -5,6 +5,12 @@
   const unesc = s => String(s || '').replace(/\\u0026/g, '&').replace(/\\u002F/g, '/').replace(/\\\//g, '/').replace(/&amp;/g, '&');
   const text = el => String((el && el.textContent) || '').replace(/\s+/g, ' ').trim();
   const abs = u => { u = unesc(u).trim(); if (!u) { return ''; } return BZ.abs(u, BASE + '/'); };
+  const mediaIds = body => {
+    const source = unesc(String(body || '')).replace(/&quot;/g, '"').replace(/&#0?39;/g, "'");
+    const anilist = source.match(/\/bx(\d+)-/) || source.match(/["']?anilist(?:_id|Id)["']?\s*[:=]\s*["']?(\d+)/i);
+    const tmdb = source.match(/["']?(?:themoviedb_id|tmdb(?:_id|Id)?)["']?\s*[:=]\s*["']?(\d+)/i);
+    return { anilistId: anilist ? anilist[1] : '', tmdbId: tmdb ? tmdb[1] : '' };
+  };
   const json = async r => {
     const body = unesc(String(r.body || '').trim());
     if (!body) { return null; }
@@ -14,7 +20,7 @@
   BZ.register({
     id: 'reanime',
     name: 'ReAnime',
-    version: 1,
+    version: 2,
     base: BASE,
 
     async api(path, extra) {
@@ -153,7 +159,7 @@
       let title = slug.replace(/[-_]/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
       let poster = '', description = '', genres = [];
       try {
-        const watch = await this.api('/api/v1/watch/' + encodeURIComponent(slug) + '/1?tz=UTC');
+        const watch = await this.api('/api/v1/watch/' + encodeURIComponent(slug) + '?ep=1&tz=UTC');
         const w = await json(watch);
         if (w) {
           const anime = w.anime || w;
@@ -201,27 +207,44 @@
       const ep = (url.match(/[?&]ep=(\d+(?:\.\d)?)/) || [])[1] || '1';
       if (!slug) { throw new Error('Invalid ReAnime episode id.'); }
 
-      let anilistId = '';
+      let anilistId = '', tmdbId = '';
       try {
         const watch = await this.api('/api/v1/watch/' + encodeURIComponent(slug) + '?ep=' + ep + '&tz=UTC');
-        const body = unesc(watch.body);
-        anilistId = (body.match(/\/bx(\d+)-/) || [])[1] || '';
+        const ids = mediaIds(watch.body);
+        anilistId = ids.anilistId;
+        tmdbId = ids.tmdbId;
         if (!anilistId) {
           const j = await json(watch);
           anilistId = String((j && (j.anilist_id || j.anilistId || (j.anime && (j.anime.anilist_id || j.anime.anilistId)))) || '');
         }
       } catch (e) { BZ.log('ReAnime watch API: ' + e.message); }
 
+      if (!anilistId || !tmdbId) {
+        try {
+          const page = await this.api(url);
+          const ids = mediaIds(page.body);
+          anilistId = anilistId || ids.anilistId;
+          tmdbId = tmdbId || ids.tmdbId;
+        } catch (e) { BZ.log('ReAnime episode page metadata: ' + e.message); }
+      }
+
       const flixPath = anilistId
         ? '/api/flix/' + encodeURIComponent(anilistId) + '/' + encodeURIComponent(ep)
-        : '/api/flix/0/' + encodeURIComponent(ep);
+        : '/api/flix/0/' + encodeURIComponent(ep) + (tmdbId ? '?tmdb=' + encodeURIComponent(tmdbId) + '&season=1' : '');
       let servers = [];
+      let serverError = '';
       try {
         const r = await this.api(flixPath);
         const j = await json(r);
-        if (Array.isArray(j)) { servers = j; }
-        else if (j && Array.isArray(j.servers)) { servers = j.servers; }
-      } catch (e) { BZ.log('ReAnime server API: ' + e.message); }
+        const payload = j && (j.data || j.results || j);
+        if (Array.isArray(payload)) { servers = payload; }
+        else if (payload && Array.isArray(payload.servers)) { servers = payload.servers; }
+        else if (payload && Array.isArray(payload.sub)) { servers = payload.sub.concat(Array.isArray(payload.dub) ? payload.dub : []); }
+        BZ.log('ReAnime server API: ' + servers.length + ' server entries, AniList ' + (anilistId || 'none') + ', TMDB ' + (tmdbId || 'none'));
+      } catch (e) {
+        serverError = e.message;
+        BZ.log('ReAnime server API: ' + serverError);
+      }
 
       const out = [], seen = {};
       for (const server of servers) {
@@ -247,7 +270,11 @@
         } catch (e) { BZ.log('ReAnime ' + name + ': ' + e.message); }
         out.push({ name: name + ' (web)', url: link, type: 'embed', quality: 'Auto' });
       }
-      if (!out.length) { throw new Error('No ReAnime servers returned for episode ' + ep + '.'); }
+      if (!out.length) {
+        throw new Error(serverError
+          ? 'Could not load ReAnime servers for episode ' + ep + ': ' + serverError
+          : 'No ReAnime servers returned for episode ' + ep + (anilistId || tmdbId ? '.' : ' (AniList/TMDB IDs were not found on the watch page).'));
+      }
       return out;
     }
   });
