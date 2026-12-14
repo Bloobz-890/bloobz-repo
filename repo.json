@@ -207,6 +207,18 @@
       "category": [
         "anime"
       ]
+    },
+    {
+      "id": "miruro",
+      "name": "Miruro",
+      "description": "Anime metadata catalog and episode lists (playback not included)",
+      "lang": "en",
+      "version": 1,
+      "status": "beta",
+      "url": "plugins/miruro.js",
+      "category": [
+        "anime"
+      ]
     }
   ]
 }
