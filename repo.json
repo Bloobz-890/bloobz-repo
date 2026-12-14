@@ -183,6 +183,30 @@
       "category": [
         "anime"
       ]
+    },
+    {
+      "id": "animedekho",
+      "name": "Anime Dekho",
+      "description": "Hindi, Tamil, Telugu and other dubbed anime (animedekho.app)",
+      "lang": "hi",
+      "version": 1,
+      "status": "beta",
+      "url": "plugins/animedekho.js",
+      "category": [
+        "anime"
+      ]
+    },
+    {
+      "id": "reanime",
+      "name": "ReAnime",
+      "description": "Anime from ReAnime with sub and dub servers (reanime.to)",
+      "lang": "en",
+      "version": 1,
+      "status": "beta",
+      "url": "plugins/reanime.js",
+      "category": [
+        "anime"
+      ]
     }
   ]
 }
