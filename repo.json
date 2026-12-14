@@ -195,6 +195,18 @@
       "category": [
         "anime"
       ]
+    },
+    {
+      "id": "reanime",
+      "name": "ReAnime",
+      "description": "Anime from ReAnime with sub and dub servers (reanime.to)",
+      "lang": "en",
+      "version": 1,
+      "status": "beta",
+      "url": "plugins/reanime.js",
+      "category": [
+        "anime"
+      ]
     }
   ]
 }
