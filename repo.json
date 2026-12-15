@@ -232,6 +232,18 @@
         "anime",
         "donghua"
       ]
+    },
+    {
+      "id": "gotaku",
+      "name": "GoTaku",
+      "description": "Anime with hardsub and dub (gotaku.to). First version, needs a test. Episodes open the site's web player. Search \"log\" to read its log",
+      "lang": "en",
+      "version": 1,
+      "status": "beta",
+      "url": "plugins/gotaku.js",
+      "category": [
+        "anime"
+      ]
     }
   ]
 }
