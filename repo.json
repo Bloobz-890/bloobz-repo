@@ -183,6 +183,19 @@
       "category": [
         "anime"
       ]
+    },
+    {
+      "id": "anichi",
+      "name": "AniChi",
+      "description": "Anime, donghua and movies (AllAnime catalogue). First version, needs a test. Some episodes may need a browser check, which BlooBZ does not do. Search \"log\" to read its log",
+      "lang": "en",
+      "version": 1,
+      "status": "beta",
+      "url": "plugins/anichi.js",
+      "category": [
+        "anime",
+        "donghua"
+      ]
     }
   ]
 }
