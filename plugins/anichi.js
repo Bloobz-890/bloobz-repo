@@ -42,7 +42,7 @@
   };
   /* persisted query: the server knows the query by its hash, we only send variables */
   const api = async (variables, hash, what) => {
-    const url = API + '?variables=' + encodeURIComponent(JSON.stringify(variables)) + '&extensions=' + encodeURIComponent(JSON.stringify({ persistedQuery: { version: 1, sha256Hash: hash } }));
+    const url = API + '?variables=' + encodeURIComponent(JSON.stringify(variables)) + '&extensions=' + encodeURIComponent(JSON.stringify({ persistedQuery: { version: 2, sha256Hash: hash } }));
     const r = await fetchText(url);
     let j = null; try { j = JSON.parse(r.body); } catch (e) { /* not json */ }
     if (!j) { log(what + ' -> ' + r.status + ', not JSON: ' + r.body.slice(0, 90).replace(/\s+/g, ' ')); throw new Error(what + ' answered ' + r.status + ' with something unreadable. Search "log" in AniChi.'); }
@@ -123,6 +123,9 @@
         let j;
         try { j = await api({ showId: show, translationType: tt, episodeString: ep }, H_EP, 'episode ' + ep + ' ' + tt); } catch (e) { log(e.message); continue; }
         const d = j.data || {};
+        const raw = JSON.stringify(j);
+        if (/tobeparsed|captcha|turnstile|verify|challenge/i.test(raw)) { gated = true; }
+        if (!(((d.episode || {}).sourceUrls) || []).length) { log('episode ' + ep + ' ' + tt + ' raw answer: ' + raw.slice(0, 260)); }
         if (d.tobeparsed) { gated = true; log('episode ' + ep + ' ' + tt + ': the server sent the sources in a protected form (needs a browser check). Stopping here.'); continue; }
         const src = ((d.episode || {}).sourceUrls) || [];
         log('episode ' + ep + ' ' + tt + ': ' + src.length + ' sources: ' + src.map(x => x.sourceName).join(', '));
