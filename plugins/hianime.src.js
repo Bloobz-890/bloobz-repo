@@ -302,7 +302,7 @@
   BZ.register({
     id: 'hianime',
     name: 'HiAnime',
-    version: 4,
+    version: 5,
     base: DEF,
     test: 'one piece',
 
