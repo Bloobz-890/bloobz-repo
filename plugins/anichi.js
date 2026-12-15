@@ -166,6 +166,11 @@
       }
       out.sort((a, b) => (a.type === 'embed' ? 1 : 0) - (b.type === 'embed' ? 1 : 0));
       log('streams ready: ' + out.length);
+      if (gated || !out.length) {
+        /* the site wants a person to pass its check: hand over its own episode page so the web player shows it and you tap it yourself */
+        ['sub', 'dub'].forEach(tt => { out.push({ name: 'AniChi site ' + tt.toUpperCase() + ' (web, may ask you to tap a check)', url: 'https://mkissa.to/anime/' + show + '/p-' + ep + '-' + tt, type: 'embed', quality: 'Auto' }); });
+        log('gave the site episode page as a web player (you pass its check yourself)');
+      }
       if (!out.length) {
         throw new Error(gated ? 'AniChi only plays after a human check (captcha) on its website, and BlooBZ does not do that. You can browse titles here, but episodes will not play.' : 'No playable link found. Search "log" in AniChi and send the log.');
       }
