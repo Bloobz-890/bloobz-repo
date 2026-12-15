@@ -223,9 +223,9 @@
     {
       "id": "anichi",
       "name": "AniChi",
-      "description": "Anime, donghua and movies (AllAnime catalogue). First version, needs a test. Some episodes may need a browser check, which BlooBZ does not do. Search \"log\" to read its log",
+      "description": "Anime, donghua and movies (AllAnime catalogue). Browse only: the site asks for a captcha before any episode plays, which BlooBZ does not do.",
       "lang": "en",
-      "version": 3,
+      "version": 4,
       "status": "beta",
       "url": "plugins/anichi.js",
       "category": [

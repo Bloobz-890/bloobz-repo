@@ -137,7 +137,7 @@
         try { j = await api({ showId: show, translationType: tt, episodeString: ep }, H_EP, 'episode ' + ep + ' ' + tt, Q_EP); } catch (e) { log(e.message); continue; }
         const d = j.data || {};
         const raw = JSON.stringify(j);
-        if (/tobeparsed|captcha|turnstile|verify|challenge/i.test(raw)) { gated = true; }
+        if (/tobeparsed|need_captcha|captcha|turnstile|challenge/i.test(raw)) { gated = true; log('episode ' + ep + ': the server asked for a human check (NEED_CAPTCHA). BlooBZ does not do that, so no streams here.'); break; }
         if (!(((d.episode || {}).sourceUrls) || []).length) { log('episode ' + ep + ' ' + tt + ' raw answer: ' + raw.slice(0, 260)); }
         if (d.tobeparsed) { gated = true; log('episode ' + ep + ' ' + tt + ': the server sent the sources in a protected form (needs a browser check). Stopping here.'); continue; }
         const src = ((d.episode || {}).sourceUrls) || [];
@@ -167,7 +167,7 @@
       out.sort((a, b) => (a.type === 'embed' ? 1 : 0) - (b.type === 'embed' ? 1 : 0));
       log('streams ready: ' + out.length);
       if (!out.length) {
-        throw new Error(gated ? 'AniChi needs a browser check for this episode and BlooBZ does not do that. Search "log" in AniChi for details.' : 'No playable link found. Search "log" in AniChi and send the log.');
+        throw new Error(gated ? 'AniChi only plays after a human check (captcha) on its website, and BlooBZ does not do that. You can browse titles here, but episodes will not play.' : 'No playable link found. Search "log" in AniChi and send the log.');
       }
       return out;
     }
