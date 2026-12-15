@@ -166,6 +166,23 @@
       }
       out.sort((a, b) => (a.type === 'embed' ? 1 : 0) - (b.type === 'embed' ? 1 : 0));
       log('streams ready: ' + out.length);
+      if (gated) {
+        /* The site wants a person to pass its check. Load its own episode page the normal way: the app shows its "tap the check" screen,
+           you tap it yourself, and we read whatever links the page then shows. Nothing is solved for you. */
+        const pageUrl = 'https://mkissa.to/anime/' + show + '/p-' + ep + '-sub';
+        try {
+          log('opening the site episode page, tap its check if the app shows one');
+          const r = await BZ.get(pageUrl, { referer: SITE + '/' });
+          const body = String(r.body || '').replace(/\\\//g, '/').replace(/\\u0026/g, '&').replace(/&amp;/g, '&');
+          log('site page -> ' + r.status + ', ' + body.length + ' chars, title: ' + ((body.match(/<title[^>]*>([^<]*)/i) || [])[1] || '-').trim().slice(0, 50));
+          const seen = {};
+          (body.match(/https?:\/\/[^'"\s<>\\)]+\.(?:m3u8|mp4)[^'"\s<>\\)]*/gi) || []).forEach(u => {
+            if (seen[u]) { return; } seen[u] = 1;
+            out.push({ name: 'AniChi site ' + (/\.m3u8/i.test(u) ? 'HLS' : 'MP4'), url: u, type: /\.m3u8/i.test(u) ? 'hls' : 'mp4', quality: 'Auto', headers: { referer: 'https://mkissa.to/', origin: 'https://mkissa.to', ua: UA } });
+          });
+          log('links found on the page: ' + out.length);
+        } catch (e) { log('site page failed: ' + String(e && e.message || e).slice(0, 80)); }
+      }
       if (gated || !out.length) {
         /* the site wants a person to pass its check: hand over its own episode page so the web player shows it and you tap it yourself */
         ['sub', 'dub'].forEach(tt => { out.push({ name: 'AniChi site ' + tt.toUpperCase() + ' (web, may ask you to tap a check)', url: 'https://mkissa.to/anime/' + show + '/p-' + ep + '-' + tt, type: 'embed', quality: 'Auto' }); });
