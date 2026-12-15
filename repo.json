@@ -8,7 +8,7 @@
       "name": "Animexin",
       "description": "Anime and donghua, SUB",
       "lang": "en",
-      "version": 33,
+      "version": 34,
       "status": "beta",
       "url": "plugins/animexin.js",
       "category": [
@@ -33,7 +33,7 @@
       "name": "DonghuaStream",
       "description": "Donghua (Chinese anime), SUB",
       "lang": "en",
-      "version": 30,
+      "version": 31,
       "status": "beta",
       "url": "plugins/donghuastream.js",
       "category": [
@@ -45,7 +45,7 @@
       "name": "Anikoto",
       "description": "Anikoto.cz, SUB and DUB, M3U8",
       "lang": "en",
-      "version": 9,
+      "version": 10,
       "status": "beta",
       "url": "plugins/anikoto.js",
       "category": [
@@ -105,7 +105,7 @@
       "name": "HiAnime",
       "description": "Anime, SUB and DUB (hianime.at, Megaplay). First version, needs a test. Search \"log\" to read its log",
       "lang": "en",
-      "version": 4,
+      "version": 5,
       "status": "beta",
       "url": "plugins/hianime.js",
       "category": [
@@ -165,7 +165,7 @@
       "name": "Animekhor",
       "description": "Donghua (Chinese anime), SUB (animekhor.org). First version, needs a test",
       "lang": "en",
-      "version": 1,
+      "version": 2,
       "status": "beta",
       "url": "plugins/animekhor.js",
       "category": [
@@ -177,7 +177,7 @@
       "name": "AniZone",
       "description": "Anime with English subtitles (anizone.to). First version, needs a test. Search \"log\" to read its log",
       "lang": "en",
-      "version": 3,
+      "version": 4,
       "status": "beta",
       "url": "plugins/anizone.js",
       "category": [
