@@ -40,20 +40,33 @@
       return { status: r2.status, body: String(r2.body || '') };
     } catch (e) { return { status: 0, body: String(e && e.message || e) }; }
   };
-  /* persisted query: the server knows the query by its hash, we only send variables */
-  const api = async (variables, hash, what) => {
-    const url = API + '?variables=' + encodeURIComponent(JSON.stringify(variables)) + '&extensions=' + encodeURIComponent(JSON.stringify({ persistedQuery: { version: 2, sha256Hash: hash } }));
+  /* The server knows each query by its hash (persisted query). If it refuses that form, send the plain query text instead. */
+  const Q_LIST = 'query($search:SearchInput,$limit:Int,$page:Int,$translationType:VaildTranslationTypeEnumType,$countryOrigin:VaildCountryOriginEnumType){shows(search:$search,limit:$limit,page:$page,translationType:$translationType,countryOrigin:$countryOrigin){edges{_id name englishName nativeName thumbnail availableEpisodes}}}';
+  const Q_SHOW = 'query($_id:String!){show(_id:$_id){_id name englishName nativeName thumbnail description genres availableEpisodesDetail}}';
+  const Q_EP = 'query($showId:String!,$translationType:VaildTranslationTypeEnumType!,$episodeString:String!){episode(showId:$showId,translationType:$translationType,episodeString:$episodeString){episodeString sourceUrls}}';
+  const tryUrl = async url => {
     const r = await fetchText(url);
     let j = null; try { j = JSON.parse(r.body); } catch (e) { /* not json */ }
-    if (!j) { log(what + ' -> ' + r.status + ', not JSON: ' + r.body.slice(0, 90).replace(/\s+/g, ' ')); throw new Error(what + ' answered ' + r.status + ' with something unreadable. Search "log" in AniChi.'); }
-    if (j.errors && !j.data) { const t = JSON.stringify(j.errors).slice(0, 140); log(what + ' -> ' + r.status + ', errors: ' + t); throw new Error(what + ' was refused: ' + t); }
-    return j;
+    return { r, j };
+  };
+  const api = async (variables, hash, what, gql) => {
+    const v = encodeURIComponent(JSON.stringify(variables));
+    let t = await tryUrl(API + '?variables=' + v + '&extensions=' + encodeURIComponent(JSON.stringify({ persistedQuery: { version: 1, sha256Hash: hash } })));
+    if (t.j && t.j.data) { return t.j; }
+    log(what + ' (stored query) -> ' + t.r.status + ': ' + t.r.body.slice(0, 100).replace(/\s+/g, ' '));
+    if (gql) {
+      t = await tryUrl(API + '?variables=' + v + '&query=' + encodeURIComponent(gql));
+      if (t.j && t.j.data) { log(what + ': plain query worked'); return t.j; }
+      log(what + ' (plain query) -> ' + t.r.status + ': ' + t.r.body.slice(0, 100).replace(/\s+/g, ' '));
+    }
+    if (t.j && t.j.errors) { throw new Error(what + ' was refused: ' + JSON.stringify(t.j.errors).slice(0, 140)); }
+    throw new Error(what + ' answered ' + t.r.status + ' with something unreadable. Search "log" in AniChi.');
   };
   const img = u => { u = String(u || ''); if (!u) { return ''; } return /^https?:/.test(u) ? u : IMG + u.replace(/^\//, ''); };
   const nm = x => x.englishName || x.name || x.nativeName || '';
   const card = x => ({ id: String(x._id), title: nm(x), poster: img(x.thumbnail), badge: x.availableEpisodes ? ((x.availableEpisodes.sub || x.availableEpisodes.dub || 0) + ' ep') : '' });
   const list = async (search, page, what) => {
-    const j = await api({ search, limit: 26, page: page || 1, translationType: 'sub', countryOrigin: search.countryOrigin || 'ALL' }, H_LIST, what);
+    const j = await api({ search, limit: 26, page: page || 1, translationType: 'sub', countryOrigin: search.countryOrigin || 'ALL' }, H_LIST, what, Q_LIST);
     const e = (((j.data || {}).shows || {}).edges) || [];
     log(what + ': ' + e.length + ' items' + (e[0] ? ', fields: ' + Object.keys(e[0]).join(',') : ''));
     return e.filter(x => x && x._id).map(card);
@@ -81,7 +94,7 @@
       for (const d of defs) {
         try {
           const s = Object.assign({}, d[1]); s.countryOrigin = d[2];
-          const j = await api({ search: d[1], limit: 26, page: 1, translationType: 'sub', countryOrigin: d[2] }, H_LIST, 'home ' + d[0]);
+          const j = await api({ search: d[1], limit: 26, page: 1, translationType: 'sub', countryOrigin: d[2] }, H_LIST, 'home ' + d[0], Q_LIST);
           const e = (((j.data || {}).shows || {}).edges) || [];
           log('home ' + d[0] + ': ' + e.length + ' items' + (e[0] ? ', fields: ' + Object.keys(e[0]).join(',') : ''));
           const items = e.filter(x => x && x._id).map(card);
@@ -93,7 +106,7 @@
 
     async search(qy, page) {
       if (String(qy).trim().toLowerCase() === 'log') { return [{ id: 'log', title: 'AniChi log', poster: '', badge: 'LOG' }]; }
-      const j = await api({ search: { query: String(qy), allowAdult: false, allowUnknown: false }, limit: 26, page: page || 1, translationType: 'sub', countryOrigin: 'ALL' }, H_LIST, 'search "' + qy + '"');
+      const j = await api({ search: { query: String(qy), allowAdult: false, allowUnknown: false }, limit: 26, page: page || 1, translationType: 'sub', countryOrigin: 'ALL' }, H_LIST, 'search "' + qy + '"', Q_LIST);
       const e = (((j.data || {}).shows || {}).edges) || [];
       log('search "' + qy + '": ' + e.length + ' results');
       return e.filter(x => x && x._id).map(card);
@@ -101,7 +114,7 @@
 
     async details(id) {
       if (id === 'log') { return { title: 'AniChi log', poster: '', description: readLog() || 'The log is empty. Open Home, a search or a title, then search "log" again.', genres: [], episodes: [] }; }
-      const j = await api({ _id: String(id) }, H_SHOW, 'details ' + id);
+      const j = await api({ _id: String(id) }, H_SHOW, 'details ' + id, Q_SHOW);
       const s = ((j.data || {}).show) || {};
       const det = s.availableEpisodesDetail || {};
       const subs = (det.sub || []).map(String), dubs = (det.dub || []).map(String);
@@ -121,7 +134,7 @@
       const out = []; let gated = false;
       for (const tt of ['sub', 'dub']) {
         let j;
-        try { j = await api({ showId: show, translationType: tt, episodeString: ep }, H_EP, 'episode ' + ep + ' ' + tt); } catch (e) { log(e.message); continue; }
+        try { j = await api({ showId: show, translationType: tt, episodeString: ep }, H_EP, 'episode ' + ep + ' ' + tt, Q_EP); } catch (e) { log(e.message); continue; }
         const d = j.data || {};
         const raw = JSON.stringify(j);
         if (/tobeparsed|captcha|turnstile|verify|challenge/i.test(raw)) { gated = true; }
