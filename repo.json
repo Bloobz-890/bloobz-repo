@@ -238,7 +238,7 @@
       "name": "GoTaku",
       "description": "Anime with hardsub and dub (gotaku.to). First version, needs a test. Episodes open the site's web player. Search \"log\" to read its log",
       "lang": "en",
-      "version": 1,
+      "version": 2,
       "status": "beta",
       "url": "plugins/gotaku.js",
       "category": [
