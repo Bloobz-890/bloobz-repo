@@ -52,7 +52,7 @@
   BZ.register({
     id: 'gotaku',
     name: 'GoTaku',
-    version: 1,
+    version: 2,
     base: SITE,
     test: 'naruto',
 
@@ -85,9 +85,12 @@
       const j = await api('/titles/' + encodeURIComponent(id), 'details ' + id);
       const t = ((j.data || {}).title) || j.data || {};
       let eps = [], page = 1, guard = 0, more = true;
+      const pick = e => (Array.isArray(e.data) ? e.data : (e.data && Array.isArray(e.data.episodes) ? e.data.episodes : (Array.isArray(e.episodes) ? e.episodes : [])));
       while (more && guard++ < 30) {
-        const e = await api('/titles/' + encodeURIComponent(id) + '/episodes?' + q({ limit: 100, page }), 'episodes ' + id + ' p' + page);
-        const list = Array.isArray(e.data) ? e.data : [];
+        /* the plain address is what the site's own client uses; only add a page number after the first answer says there is more */
+        const e = await api('/titles/' + encodeURIComponent(id) + '/episodes' + (page > 1 ? '?' + q({ page }) : ''), 'episodes ' + id + ' p' + page);
+        const list = pick(e);
+        if (!list.length && page === 1) { log('episodes ' + id + ' raw answer: ' + JSON.stringify(e).slice(0, 260)); }
         eps = eps.concat(list);
         const m = e.meta || {};
         more = !!m.has_more && list.length > 0; page++;
