@@ -52,7 +52,7 @@
   BZ.register({
     id: 'gotaku',
     name: 'GoTaku',
-    version: 2,
+    version: 3,
     base: SITE,
     test: 'naruto',
 
@@ -87,8 +87,8 @@
       let eps = [], page = 1, guard = 0, more = true;
       const pick = e => (Array.isArray(e.data) ? e.data : (e.data && Array.isArray(e.data.episodes) ? e.data.episodes : (Array.isArray(e.episodes) ? e.episodes : [])));
       while (more && guard++ < 30) {
-        /* the plain address is what the site's own client uses; only add a page number after the first answer says there is more */
-        const e = await api('/titles/' + encodeURIComponent(id) + '/episodes' + (page > 1 ? '?' + q({ page }) : ''), 'episodes ' + id + ' p' + page);
+        /* the site's own client adds k=10 to this call; without it the server says "a new version of the site is available" */
+        const e = await api('/titles/' + encodeURIComponent(id) + '/episodes?' + q(page > 1 ? { k: 10, page } : { k: 10 }), 'episodes ' + id + ' p' + page);
         const list = pick(e);
         if (!list.length && page === 1) { log('episodes ' + id + ' raw answer: ' + JSON.stringify(e).slice(0, 260)); }
         eps = eps.concat(list);
@@ -113,7 +113,7 @@
       const out = [];
       for (const tt of ['sub', 'dub']) {
         try {
-          const j = await api('/episodes/' + encodeURIComponent(epId) + '/embed?' + q({ type: tt }), 'embed ' + tt);
+          const j = await api('/episodes/' + encodeURIComponent(epId) + '/embed?' + q({ type: tt, k: 10 }), 'embed ' + tt);
           const u = (j.data || {}).url || '';
           log('embed ' + tt + ': ' + (u ? u.slice(0, 90) : 'NONE'));
           if (u) { out.push({ name: 'GoTaku ' + (tt === 'sub' ? 'Hardsub' : 'Dub') + ' (web)', url: BZ.abs(u, SITE + '/'), type: 'embed', quality: 'Auto' }); }
