@@ -50,3 +50,13 @@ A stream returned by `streams()` is `{ name, url, type, quality, headers, cookie
 - A plugin can check what the installed app supports with `window.BZ_CAPS` (`dash`, `textSubs`, `extraHeaders`, `cookie`, `embed`). An older app has no `BZ_CAPS`, so test for it before using a newer option.
 
 New sources only need a new file in `plugins/` and a line in `repo.json`; the app does not have to be rebuilt.
+
+## Newer helpers (app 5.72 and newer; check `window.BZ_CAPS`)
+
+- `BZ.crypto` (`BZ_CAPS.crypto`): pure JS, byte arrays are plain arrays of numbers.
+  `utf8(str)`, `str(bytes)`, `hex(bytes)`, `unhex(hex)`, `b64e(bytes)`, `b64d(text)`, `md5(bytes)`, `sha1(bytes)`, `sha256(bytes)`, `hmacSha1/hmacSha256(key, msg)`, `pbkdf2Sha1/pbkdf2Sha256(pass, salt, iterations, length)`,
+  `ecb(data, key, decrypt?)`, `cbc(data, key, iv, decrypt?)`, `ctr(data, key, iv)`, `gcmEnc/gcmDec(data, key, iv, aad?)` (AES 128, 192 and 256; padding is PKCS7 for ECB and CBC), 
+  `cryptoJsDecrypt(base64, passphrase)` for the `Salted__` format.
+- `BZ.web(url, { capture: /m3u8|mp4/, js: '...', wait: 25000 })` (`BZ_CAPS.web`): opens the page in the hidden browser and returns `{ status, url, html, urls, cookie }`.
+  `urls` holds page requests that match `capture` (fetch, XHR, resource list, video and iframe sources of the top page). `js` runs once after any human check has passed. If a check appears the app shows the tap screen. Embedded iframes on other sites are not listed, so open the embed address itself.
+- `BZ.domain(pluginId, default)` (`BZ_CAPS.domain`): returns the address from `domains.json` in the repo when there is one, else `default`. Change a moved site in that file, no new release.
