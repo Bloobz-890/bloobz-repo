@@ -80,7 +80,7 @@
   BZ.register({
     id: 'anichi',
     name: 'AniChi',
-    version: 1,
+    version: 7,
     base: SITE,
     test: 'naruto',
 
@@ -172,6 +172,20 @@
         const pageUrl = 'https://mkissa.to/anime/' + show + '/p-' + ep + '-sub';
         try {
           log('opening the site episode page, tap its check if the app shows one');
+          if (typeof BZ.browse === 'function') {
+            /* the app's browser watches the page's network traffic, so we get the video link the page itself loads once you pass the check */
+            try {
+              const b = await BZ.browse(pageUrl, { until: 'media', sniff: ['m3u8', 'mp4'], timeout: 90000, referer: SITE + '/' });
+              log('browser -> ' + (b && b.ok ? 'ok' : 'no page') + ', ' + ((b && b.media) || []).length + ' media links');
+              const sn = {};
+              ((b && b.media) || []).forEach(m => {
+                if (!m || !m.url || sn[m.url]) { return; } sn[m.url] = 1;
+                const hls = /m3u8/i.test(m.type || m.url);
+                out.push({ name: 'AniChi site ' + (hls ? 'HLS' : 'MP4'), url: m.url, type: hls ? 'hls' : 'mp4', quality: 'Auto', headers: Object.assign({ referer: 'https://mkissa.to/', origin: 'https://mkissa.to', ua: UA }, m.headers || {}) });
+              });
+            } catch (e) { log('browser failed: ' + String(e && e.message || e).slice(0, 80)); }
+          }
+          if (out.some(x => x.type !== 'embed')) { log('links found on the page: ' + out.length); throw new Error('__done'); }
           const r = await BZ.get(pageUrl, { referer: SITE + '/' });
           const body = String(r.body || '').replace(/\\\//g, '/').replace(/\\u0026/g, '&').replace(/&amp;/g, '&');
           log('site page -> ' + r.status + ', ' + body.length + ' chars, title: ' + ((body.match(/<title[^>]*>([^<]*)/i) || [])[1] || '-').trim().slice(0, 50));
@@ -181,7 +195,7 @@
             out.push({ name: 'AniChi site ' + (/\.m3u8/i.test(u) ? 'HLS' : 'MP4'), url: u, type: /\.m3u8/i.test(u) ? 'hls' : 'mp4', quality: 'Auto', headers: { referer: 'https://mkissa.to/', origin: 'https://mkissa.to', ua: UA } });
           });
           log('links found on the page: ' + out.length);
-        } catch (e) { log('site page failed: ' + String(e && e.message || e).slice(0, 80)); }
+        } catch (e) { if (!(e && e.message === '__done')) { log('site page failed: ' + String(e && e.message || e).slice(0, 80)); } }
       }
       if (gated || !out.length) {
         /* the site wants a person to pass its check: hand over its own episode page so the web player shows it and you tap it yourself */
