@@ -1,6 +1,6 @@
 # Native bridge status
 
-Built in the Media3 extension 3.21.0 (`Net.kt`, `StreamProxy.kt` in Bloobz-890/media3-bloobz). In the page: `BZ.bytes`, `BZ.web` (native when present), `BZ.proxy`. Check `window.BZ_CAPS.bytes / proxy` first.
+Built in the Media3 extension 3.22.0 (`Net.kt`, `StreamProxy.kt` in Bloobz-890/media3-bloobz). In the page: `BZ.bytes`, `BZ.web` (native when present), `BZ.proxy`. Check `window.BZ_CAPS.bytes / proxy` first.
 
 | Need | Status |
 |---|---|

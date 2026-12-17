@@ -66,3 +66,14 @@ New sources only need a new file in `plugins/` and a line in `repo.json`; the ap
 - **Home paging:** `home(page)` may return `{ rows, more: true }`. The app shows a Load more button and then calls `home(2)`, `home(3)` and so on, adding the new rows. (`search(query, page)` already pages.)
 - **Site address:** every plugin with a `base` gets a Site address box in its Settings. The saved address replaces `this.base` when the plugin loads, so use `this.base` (not a constant) for the site address. Addresses in `domains.json` work the same way.
 - **Extractors:** `EXT.resolve(url, name, referer)` now also handles Streamtape and Voe (`voe.sx`). Run `python3 build.py` to copy the library into plugins.
+
+## App 5.76 additions (check `window.BZ_CAPS`, or call `BZ.need('proxy,cookies')` to fail with a clear message)
+
+- `BZ.nat(url, { binary:true, bodyB64, redirect:'manual', timeout })` returns `{ status, url, headers (every value an array, set-cookie keeps all), bodyB64 }`.
+- `BZ.browse(url, { until:'media'|'load', sniff:['m3u8','mp4'], timeout, js, ua, referer })` returns `{ ok, closedByUser, url, html, cookies:[{name,value,domain}], requests, media:[{url,type,headers}] }`. It shows the tap screen itself when a check appears.
+- `BZ.cookies.get(url)`, `.set(url, 'a=1; Path=/')`, `.clear(host)`: the phone's shared cookie jar.
+- `BZ.proxy.create({ base, headers, cookie, playlist: (path, b64) => ({ bodyB64, contentType }), head: { bytes, fn: (path, b64) => b64 } })` returns `{ url, close() }`. Play `url + 'master.m3u8'`. The hooks run in the page, so crypto stays in updatable JavaScript. Fixed recipes (`seg`, `pl`) still work.
+- `BZ.crypto` now also has `sha512`, `hmacSha512`, `hkdfSha256/512` and `zlibInflate / rawInflate`.
+- Settings fields accept the spec names: `label`, `type:'select'` with `{ value, label }` options, `default`, and the types `text`, `password`, `toggle`. Read values with `BZ.pref(pluginId, key, default)`.
+- `home()` may return `hasMore: true` (or `more: true`).
+- The Plugin test screen has an App test button that checks all of this on the phone and prints one log.
