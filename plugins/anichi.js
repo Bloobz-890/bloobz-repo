@@ -80,7 +80,7 @@
   BZ.register({
     id: 'anichi',
     name: 'AniChi',
-    version: 8,
+    version: 9,
     base: SITE,
     test: 'naruto',
 
@@ -179,6 +179,8 @@
               log('browser -> ' + (b && b.ok ? 'ok' : 'no page') + ', ' + ((b && b.media) || []).length + ' media links');
               const hh = String((b && b.html) || '');
               log('page hints: ' + hh.length + ' chars; ' + ['turnstile', 'cf-chl', 'captcha', '<iframe', '<video', 'm3u8', 'Just a moment'].filter(k => hh.toLowerCase().indexOf(k.toLowerCase()) >= 0).join(', ') + '; title: ' + ((hh.match(/<title[^>]*>([^<]*)/i) || [])[1] || '-').trim().slice(0, 40));
+              const txt = hh.replace(/<script[\s\S]*?<\/script>/gi, ' ').replace(/<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+              log('page text: ' + (txt.slice(0, 160) || '(empty)') + ' | scripts: ' + (hh.match(/<script/gi) || []).length + ', buttons: ' + (hh.match(/<button/gi) || []).length + ', iframes: ' + (hh.match(/<iframe[^>]*src=["']?([^"' >]+)/gi) || []).slice(0, 2).join(' ').slice(0, 120));
               const sn = {};
               ((b && b.media) || []).forEach(m => {
                 if (!m || !m.url || sn[m.url]) { return; } sn[m.url] = 1;
