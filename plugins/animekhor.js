@@ -241,7 +241,8 @@ const EX = {
 
   /* the only servers we use (same as the CloudStream plugins): Dailymotion / GeoDailymotion, Rumble, ok.ru, Doodstream family */
   DOOD: /(?:^|\/\/|\.)(?:dood[a-z0-9]*|d0+d|d000d|ds2(?:play|video)|dsvplay|vide0|vvide0|myvidplay|playmogo|do[o0]+d)\.[a-z]{2,}/i,
-  allowed(src) { return /dailymotion\.com|ok\.ru|odnoklassniki\.ru|rumble\.com/i.test(src) || this.DOOD.test(src); },
+  STREAMTAPE: /(?:^|\/\/|\.)(?:streamtape|strtape|strcloud|streamadblocker|tapecontent|scloud|stape|strtpe)[a-z0-9]*\.[a-z]{2,}/i,
+  allowed(src) { return /dailymotion\.com|ok\.ru|odnoklassniki\.ru|rumble\.com/i.test(src) || this.DOOD.test(src) || this.STREAMTAPE.test(src) || /(?:^|\/\/|\.)voe\.sx\//i.test(src); },
 
   async resolve(src, name, referer) {
     referer = referer || '';
@@ -255,6 +256,8 @@ const EX = {
       if ((m = src.match(/rumble\.com\/embed\/(v[a-z0-9]+)/i))) { return await this.rumble(m[1], name); }
       if (/vkvideo\.ru|vk\.com\/video/i.test(src)) { return await this.vk(src, name); }
       if (this.DOOD.test(src)) { return await this.doodFull(src, name, referer); }
+      if (this.STREAMTAPE.test(src)) { return await this.streamtape(src, name); }
+      if (/(?:^|\/\/|\.)voe\.sx\//i.test(src)) { return await this.voe(src, name); }
     } catch (e) { BZ.log('extract ' + name + ': ' + (e && e.message || e)); }
     return [];
   },
@@ -408,6 +411,51 @@ const EX = {
     return out;
   },
 
+  /* Streamtape: the page builds the address from a text and a substring cut (not tested against the live site) */
+  async streamtape(src, name) {
+    const id = (src.match(/\/(?:e|v|d)\/([A-Za-z0-9]+)/) || [])[1];
+    const host = this.host(src);
+    const page = id ? host + '/e/' + id : src;
+    const r = await BZ.get(page, { referer: host + '/' });
+    const body = this.fix(r.body);
+    const m = body.match(/getElementById\(['"](?:robotlink|ideoooolink|norobotlink|videolink)['"]\)\.innerHTML\s*=\s*(['"])(.*?)\1\s*\+\s*\(?\s*(['"])(.*?)\3\s*\)?((?:\.substring\(\d+\))*)/);
+    if (!m) { BZ.log('streamtape: no link on ' + host + ' (' + body.length + ' chars)'); return []; }
+    let tail = m[4]; (m[5].match(/substring\((\d+)\)/g) || []).forEach(x => { tail = tail.substring(+x.match(/\d+/)[0]); });
+    let u = (m[2] + tail).replace(/^\/\/(?!\/)/, 'https://');
+    if (/^\/[^/]/.test(u)) { u = 'https:/' + u; }
+    if (!/^https?:/i.test(u)) { u = 'https://' + u.replace(/^\/+/, ''); }
+    return [{ name, url: u, type: 'mp4', headers: { referer: host + '/' } }];
+  },
+
+  /* Voe: either a plain hls/mp4 field or the scrambled json (ROT13, junk marks, base64, shift, reverse; not tested against the live site) */
+  async voe(src, name) {
+    let host = this.host(src), r = await BZ.get(src, { referer: host + '/' });
+    let body = this.fix(r.body);
+    const rd = body.match(/window\.location\.href\s*=\s*['"]([^'"]+)['"]/);
+    if (rd) { src = rd[1]; host = this.host(src); r = await BZ.get(src, { referer: host + '/' }); body = this.fix(r.body); }
+    const out = [];
+    const add = (u, t) => { if (u && /^https?:/i.test(u)) { out.push({ name, url: u, type: t || this.type(u), headers: { referer: host + '/' } }); } };
+    const b64 = t => { try { return decodeURIComponent(escape(atob(t))); } catch (e) { return ''; } };
+    let m = body.match(/['"]hls['"]\s*:\s*['"]([^'"]+)['"]/);
+    if (m) { add(/^https?:/i.test(m[1]) ? m[1] : b64(m[1]), 'hls'); }
+    m = body.match(/['"]mp4['"]\s*:\s*['"]([^'"]+)['"]/);
+    if (m) { add(/^https?:/i.test(m[1]) ? m[1] : b64(m[1]), 'mp4'); }
+    if (!out.length) {
+      m = body.match(/<script[^>]+type=["']application\/json["'][^>]*>\s*\[?\s*"([^"]+)"/);
+      if (m) {
+        try {
+          const rot = m[1].replace(/[a-zA-Z]/g, c => String.fromCharCode((c <= 'Z' ? 90 : 122) >= (c = c.charCodeAt(0) + 13) ? c : c - 26));
+          const cl = ['@$', '^^', '~@', '%?', '*~', '!!', '#&'].reduce((a, k) => a.split(k).join(''), rot);
+          const s1 = atob(cl), shifted = Array.from(s1, ch => String.fromCharCode(ch.charCodeAt(0) - 3)).join('');
+          const j = JSON.parse(atob(shifted.split('').reverse().join('')));
+          add(j.source, 'hls'); add(j.direct_access_url, 'mp4');
+        } catch (e) { BZ.log('voe: could not read the page data'); }
+      }
+    }
+    if (!out.length) { BZ.log('voe: no link on ' + host + ' (' + body.length + ' chars)'); }
+    return out;
+  },
+
   /* Doodstream family: embed page -> /pass_md5/ token -> direct mp4 */
   async doodFull(src, name, referer) {
     const embed = src.replace('/d/', '/e/');
@@ -464,7 +512,7 @@ const EX = {
 BZ.register({
   id: 'animekhor',
   name: 'Animekhor',
-  version: 2,
+  version: 3,
   base: 'https://animekhor.org',
   test: 'battle through the heavens',
 

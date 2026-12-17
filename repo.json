@@ -8,7 +8,7 @@
       "name": "Animexin",
       "description": "Anime and donghua, SUB",
       "lang": "en",
-      "version": 34,
+      "version": 35,
       "status": "beta",
       "url": "plugins/animexin.js",
       "category": [
@@ -33,7 +33,7 @@
       "name": "DonghuaStream",
       "description": "Donghua (Chinese anime), SUB",
       "lang": "en",
-      "version": 31,
+      "version": 32,
       "status": "beta",
       "url": "plugins/donghuastream.js",
       "category": [
@@ -165,7 +165,7 @@
       "name": "Animekhor",
       "description": "Donghua (Chinese anime), SUB (animekhor.org). First version, needs a test",
       "lang": "en",
-      "version": 2,
+      "version": 3,
       "status": "beta",
       "url": "plugins/animekhor.js",
       "category": [
@@ -189,7 +189,7 @@
       "name": "Anime Dekho",
       "description": "Hindi, Tamil, Telugu and other dubbed anime (animedekho.app)",
       "lang": "hi",
-      "version": 1,
+      "version": 2,
       "status": "beta",
       "url": "plugins/animedekho.js",
       "category": [
