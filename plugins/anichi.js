@@ -80,7 +80,7 @@
   BZ.register({
     id: 'anichi',
     name: 'AniChi',
-    version: 9,
+    version: 10,
     base: SITE,
     test: 'naruto',
 
@@ -172,20 +172,29 @@
         const pageUrl = 'https://mkissa.to/anime/' + show + '/p-' + ep + '-sub';
         try {
           log('opening the site episode page, tap its check if the app shows one');
-          if (typeof BZ.browse === 'function') {
-            /* the app's browser watches the page's network traffic, so we get the video link the page itself loads once you pass the check */
+          if (typeof BZ.web === 'function' || typeof BZ.browse === 'function') {
+            /* the app's browser watches every request the page makes (also inside frames); once you pass the site's check we read the video link it loads */
             try {
-              const b = await BZ.browse(pageUrl, { until: 'media', sniff: ['m3u8', 'mp4'], timeout: 90000, referer: SITE + '/', show: 'always' });
-              log('browser -> ' + (b && b.ok ? 'ok' : 'no page') + ', ' + ((b && b.media) || []).length + ' media links');
-              const hh = String((b && b.html) || '');
+              const WIDE = /\.(m3u8|mp4|mpd|m4s)(\?|#|$)|\/(clock|apivtwo|sources?|playlist|master|stream|hls|embed|player)[\/.?]/i;
+              let hh = '', urls = [], pg = pageUrl;
+              if (typeof BZ.web === 'function') {
+                const w = await BZ.web(pageUrl, { capture: WIDE, wait: 90000, referer: SITE + '/' });
+                hh = String(w.html || ''); urls = w.urls || []; pg = w.url || pageUrl;
+                log('browser -> ' + (hh ? 'ok' : 'no page') + ', ' + urls.length + ' requests matched');
+              } else {
+                const bb = await BZ.browse(pageUrl, { until: 'media', sniff: ['m3u8', 'mp4'], timeout: 90000, referer: SITE + '/' });
+                hh = String((bb && bb.html) || ''); urls = ((bb && bb.media) || []).map(m => m.url);
+                log('browser -> ' + (bb && bb.ok ? 'ok' : 'no page') + ', ' + urls.length + ' media links');
+              }
               log('page hints: ' + hh.length + ' chars; ' + ['turnstile', 'cf-chl', 'captcha', '<iframe', '<video', 'm3u8', 'Just a moment'].filter(k => hh.toLowerCase().indexOf(k.toLowerCase()) >= 0).join(', ') + '; title: ' + ((hh.match(/<title[^>]*>([^<]*)/i) || [])[1] || '-').trim().slice(0, 40));
-              const txt = hh.replace(/<script[\s\S]*?<\/script>/gi, ' ').replace(/<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-              log('page text: ' + (txt.slice(0, 160) || '(empty)') + ' | scripts: ' + (hh.match(/<script/gi) || []).length + ', buttons: ' + (hh.match(/<button/gi) || []).length + ', iframes: ' + (hh.match(/<iframe[^>]*src=["']?([^"' >]+)/gi) || []).slice(0, 2).join(' ').slice(0, 120));
+              log('page start: ' + hh.replace(/\s+/g, ' ').slice(0, 260));
+              log('scripts: ' + (hh.match(/<script[^>]+src=["'][^"']+/gi) || []).slice(0, 4).map(x => x.replace(/^.*src=["']/i, '').slice(0, 70)).join(' , ') + ' | links: ' + (hh.match(/<a[^>]+href=["'][^"']+/gi) || []).slice(0, 3).map(x => x.replace(/^.*href=["']/i, '').slice(0, 60)).join(' , '));
+              urls.slice(0, 10).forEach(u => log('request: ' + String(u).slice(0, 110)));
               const sn = {};
-              ((b && b.media) || []).forEach(m => {
-                if (!m || !m.url || sn[m.url]) { return; } sn[m.url] = 1;
-                const hls = /m3u8/i.test(m.type || m.url);
-                out.push({ name: 'AniChi site ' + (hls ? 'HLS' : 'MP4'), url: m.url, type: hls ? 'hls' : 'mp4', quality: 'Auto', headers: Object.assign({ referer: 'https://mkissa.to/', origin: 'https://mkissa.to', ua: UA }, m.headers || {}) });
+              urls.forEach(u => {
+                if (!u || sn[u] || !/\.(m3u8|mp4)(\?|#|$)/i.test(u)) { return; } sn[u] = 1;
+                const hls = /m3u8/i.test(u);
+                out.push({ name: 'AniChi site ' + (hls ? 'HLS' : 'MP4'), url: u, type: hls ? 'hls' : 'mp4', quality: 'Auto', headers: { referer: 'https://mkissa.to/', origin: 'https://mkissa.to', ua: UA } });
               });
             } catch (e) { log('browser failed: ' + String(e && e.message || e).slice(0, 80)); }
           }
