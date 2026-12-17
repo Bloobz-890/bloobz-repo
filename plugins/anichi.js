@@ -80,7 +80,7 @@
   BZ.register({
     id: 'anichi',
     name: 'AniChi',
-    version: 7,
+    version: 8,
     base: SITE,
     test: 'naruto',
 
@@ -175,8 +175,10 @@
           if (typeof BZ.browse === 'function') {
             /* the app's browser watches the page's network traffic, so we get the video link the page itself loads once you pass the check */
             try {
-              const b = await BZ.browse(pageUrl, { until: 'media', sniff: ['m3u8', 'mp4'], timeout: 90000, referer: SITE + '/' });
+              const b = await BZ.browse(pageUrl, { until: 'media', sniff: ['m3u8', 'mp4'], timeout: 90000, referer: SITE + '/', show: 'always' });
               log('browser -> ' + (b && b.ok ? 'ok' : 'no page') + ', ' + ((b && b.media) || []).length + ' media links');
+              const hh = String((b && b.html) || '');
+              log('page hints: ' + hh.length + ' chars; ' + ['turnstile', 'cf-chl', 'captcha', '<iframe', '<video', 'm3u8', 'Just a moment'].filter(k => hh.toLowerCase().indexOf(k.toLowerCase()) >= 0).join(', ') + '; title: ' + ((hh.match(/<title[^>]*>([^<]*)/i) || [])[1] || '-').trim().slice(0, 40));
               const sn = {};
               ((b && b.media) || []).forEach(m => {
                 if (!m || !m.url || sn[m.url]) { return; } sn[m.url] = 1;
