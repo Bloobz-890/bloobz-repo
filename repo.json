@@ -225,7 +225,7 @@
       "name": "AniChi",
       "description": "Anime, donghua and movies (AllAnime catalogue). Browse here. Episodes open the site's own web player, where you tap its human check yourself.",
       "lang": "en",
-      "version": 9,
+      "version": 10,
       "status": "beta",
       "url": "plugins/anichi.js",
       "category": [
